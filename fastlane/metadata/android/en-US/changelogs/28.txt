@@ -1,0 +1,1 @@
+Fire TV and other devices without system bars: the stream overlay (on-screen controls, statistics, display mode) now hides by itself after 2 seconds instead of staying on screen for the whole stream.
