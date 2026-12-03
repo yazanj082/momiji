@@ -410,6 +410,10 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	{
 		super.onResume()
 		hideSystemUI()
+		// The overlay starts out visible. Where Android never says the screen went full screen (no
+		// system bars, like Fire TV), this is what hides it.
+		if(binding.overlay.isVisible)
+			scheduleHideOverlay()
 		(getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(inputDeviceListener, null)
 		viewModel.input.menuComboCallback = { showStreamMenu() }
 	}
@@ -768,12 +772,21 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		hideOverlay()
 	}
 
+	/** The last system UI visibility Android reported, null before the first report */
+	private var lastSystemUiVisibility: Int? = null
+
 	override fun onSystemUiVisibilityChange(visibility: Int)
 	{
-		if(visibility and View.SYSTEM_UI_FLAG_FULLSCREEN == 0)
-			showOverlay()
-		else
+		val fullscreen = visibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0
+		val wasFullscreen = lastSystemUiVisibility?.let { it and View.SYSTEM_UI_FLAG_FULLSCREEN != 0 } ?: false
+		lastSystemUiVisibility = visibility
+		// Only the bars coming back (a swipe from the screen's edge) brings up the overlay. Devices
+		// without system bars, like Fire TV, never report full screen at all, and showing the overlay
+		// for that kept it on screen for the whole stream (issue #2).
+		if(fullscreen)
 			hideOverlay()
+		else if(wasFullscreen)
+			showOverlay()
 	}
 
 	private fun showOverlay()
