@@ -1,0 +1,1 @@
+Leaving the app while a stream is still connecting no longer freezes it, and a rare crash when a stream ends is fixed. Also includes 1.1.6: on Fire TV and other devices without system bars, the stream overlay hides by itself after 2 seconds.
