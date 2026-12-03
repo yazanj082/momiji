@@ -45,13 +45,14 @@ void android_chiaki_audio_decoder_shutdown_codec(AndroidChiakiAudioDecoder *deco
 	}
 	else
 		CHIAKI_LOGW(decoder->log, "No input buffer for the Audio Decoder's EOS, stopping it without");
-	chiaki_mutex_unlock(&decoder->codec_mutex);
-	// The output thread ends at the EOS, or within OUTPUT_BUFFER_TIMEOUT_MS because of shutting_down
+	// The output thread ends at the EOS, or within OUTPUT_BUFFER_TIMEOUT_MS because of shutting_down.
+	// It never takes codec_mutex, so the mutex stays locked until the codec is gone: no frame can
+	// reach a codec that is being deleted.
 	chiaki_thread_join(&decoder->output_thread, NULL);
-	AMediaCodec_stop(decoder->codec);
 	AMediaCodec_delete(decoder->codec);
 	decoder->codec = NULL;
 	decoder->shutting_down = false;
+	chiaki_mutex_unlock(&decoder->codec_mutex);
 }
 
 void android_chiaki_audio_decoder_fini(AndroidChiakiAudioDecoder *decoder)

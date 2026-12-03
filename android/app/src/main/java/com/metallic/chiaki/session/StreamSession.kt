@@ -99,7 +99,19 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 		}
 	}
 
-	fun shutdown()
+	/** Sessions that are still stopping on a background thread (main thread only) */
+	private var stoppingInBackground = 0
+	/** resume() was called while a session was stopping in the background (main thread only) */
+	private var resumeWhenStopped = false
+
+	fun shutdown() = shutdown(inBackground = false)
+
+	/**
+	 * @param inBackground stops the session on a background thread. Stopping can block for seconds
+	 * while the session is still connecting (the library holds its state mutex then), which froze
+	 * the app when it was left during a connection (ANRs in chiaki_session_stop from onStop).
+	 */
+	private fun shutdown(inBackground: Boolean)
 	{
 		synchronized(psnLock) {
 			psnAttempt++
@@ -107,13 +119,38 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 			psnConnection = null
 		}
 		psnConnecting = false
+		resumeWhenStopped = false
 		session?.let {
-			it.stop()
-			// Ending the session on PSN takes a few seconds
-			if(connectInfo.psnConsoleUid != null)
-				thread(name = "StreamSession dispose") { it.dispose() }
+			if(inBackground)
+			{
+				stoppingInBackground++
+				thread(name = "StreamSession stop") {
+					it.stop()
+					if(connectInfo.psnConsoleUid == null)
+						it.dispose()
+					// A new session only starts once this one is stopped (and gone, on the local network)
+					mainHandler.post {
+						stoppingInBackground--
+						if(stoppingInBackground == 0 && resumeWhenStopped)
+						{
+							resumeWhenStopped = false
+							resume()
+						}
+					}
+					// Ending the session on PSN takes a few seconds
+					if(connectInfo.psnConsoleUid != null)
+						it.dispose()
+				}
+			}
 			else
-				it.dispose()
+			{
+				it.stop()
+				// Ending the session on PSN takes a few seconds
+				if(connectInfo.psnConsoleUid != null)
+					thread(name = "StreamSession dispose") { it.dispose() }
+				else
+					it.dispose()
+			}
 		}
 		session = null
 		_state.value = StreamStateIdle
@@ -165,7 +202,8 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 
 	fun pause()
 	{
-		shutdown()
+		// Called from onStop, on the main thread: must not wait for the session to stop
+		shutdown(inBackground = true)
 		// The views hand over a new surface when they come back.
 		// A reconnect keeps the current one, as nothing would hand it over again.
 		surface = null
@@ -175,6 +213,13 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 	{
 		if(session != null || psnConnecting)
 			return
+		if(stoppingInBackground > 0)
+		{
+			// The console may still see the old session; this starts once it has stopped
+			resumeWhenStopped = true
+			_state.value = StreamStateConnecting
+			return
+		}
 		val psnConsoleUid = connectInfo.psnConsoleUid
 		if(psnConsoleUid != null)
 		{
@@ -194,7 +239,7 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 	private fun startSession(session: Session)
 	{
 		_state.value = StreamStateConnecting
-		session.eventCallback = this::eventCallback
+		session.eventCallback = { eventCallback(session, it) }
 		applyAudioRouting(session)
 		session.start()
 		val surface = surface
@@ -321,28 +366,29 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 	}
 
 	/**
-	 * Runs on the main thread, unless the session has ended by then,
-	 * so a late event can't start the vibration again after shutdown() stopped it.
+	 * Runs on the main thread, unless the session has ended by then (or another one took over),
+	 * so a late event can't start the vibration again after shutdown() stopped it, or end the next
+	 * session (a session stopping in the background still sends its quit event).
 	 */
-	private fun postWhileRunning(action: () -> Unit)
+	private fun postWhileRunning(source: Session, action: () -> Unit)
 	{
 		mainHandler.post {
-			if(session != null)
+			if(session === source)
 				action()
 		}
 	}
 
-	private fun eventCallback(event: Event)
+	private fun eventCallback(source: Session, event: Event)
 	{
 		when(event)
 		{
-			is ConnectedEvent -> mainHandler.post {
+			is ConnectedEvent -> postWhileRunning(source) {
 				inUseRetries = 0
 				_state.value = StreamStateConnected
 			}
 			// A session that just ended may still count as in use on the console for a moment
 			is QuitEvent -> if(event.reason.isRpInUse && inUseRetries < IN_USE_RETRIES_MAX)
-				postWhileRunning {
+				postWhileRunning(source) {
 					inUseRetries++
 					Log.i("StreamSession", "Console still in use, retry $inUseRetries in ${IN_USE_RETRY_DELAY_MS}ms")
 					mainHandler.postDelayed({
@@ -353,38 +399,41 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 						}
 					}, IN_USE_RETRY_DELAY_MS)
 				}
-			else _state.postValue(
-				StreamStateQuit(
+			else postWhileRunning(source) {
+				_state.value = StreamStateQuit(
 					event.reason,
 					event.reasonString
 				)
-			)
-			is LoginPinRequestEvent -> _state.postValue(
-				StreamStateLoginPinRequest(
+			}
+			is LoginPinRequestEvent -> postWhileRunning(source) {
+				_state.value = StreamStateLoginPinRequest(
 					event.pinIncorrect
 				)
-			)
-			is RumbleEvent -> postWhileRunning {
+			}
+			is RumbleEvent -> postWhileRunning(source) {
 				consoleRumble = event
 				updateRumble()
 			}
-			is HapticsEvent -> postWhileRunning {
+			is HapticsEvent -> postWhileRunning(source) {
 				hapticsRumble = event
 				mainHandler.removeCallbacks(hapticsTimeout)
 				mainHandler.postDelayed(hapticsTimeout, HAPTICS_TIMEOUT_MS)
 				updateRumble()
 			}
-			is HapticIntensityEvent -> postWhileRunning {
+			is HapticIntensityEvent -> postWhileRunning(source) {
 				hapticIntensity = event.intensity
 				updateRumble()
 			}
-			is TriggerEffectsEvent -> dualSenseFeedback?.setTriggerEffects(event.typeLeft, event.typeRight, event.left, event.right)
-			is TriggerIntensityEvent -> dualSenseFeedback?.setTriggerIntensity(event.intensity)
-			is CantDisplayEvent -> _cantDisplay.postValue(event.cantDisplay)
+			// These go straight to the controller from the session's thread; a session that is no
+			// longer the current one (stopping in the background) is ignored
+			is TriggerEffectsEvent -> if(session === source) dualSenseFeedback?.setTriggerEffects(event.typeLeft, event.typeRight, event.left, event.right)
+			is TriggerIntensityEvent -> if(session === source) dualSenseFeedback?.setTriggerIntensity(event.intensity)
+			is CantDisplayEvent -> postWhileRunning(source) { _cantDisplay.value = event.cantDisplay }
 			is LedColorEvent ->
 			{
-				dualSenseFeedback?.setLightbar(event.red, event.green, event.blue)
-				controllerLights?.let { postWhileRunning { it.setColor(event.red, event.green, event.blue) } }
+				if(session === source)
+					dualSenseFeedback?.setLightbar(event.red, event.green, event.blue)
+				controllerLights?.let { postWhileRunning(source) { it.setColor(event.red, event.green, event.blue) } }
 			}
 		}
 	}
