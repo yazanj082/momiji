@@ -958,7 +958,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		if(dialog != null)
 			return
 		// The dialog takes the input from here on, so the console must not see the combo held forever
-		viewModel.input.releaseAll()
+		releaseAllInput()
 		val statsVisible = binding.statsTextView.isVisible
 		val title = controllerBattery()?.let { (percent, charging) ->
 			getString(if(charging) R.string.stream_menu_title_battery_charging else R.string.stream_menu_title_battery, percent)
@@ -989,6 +989,20 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	 * For controllers whose home button Android keeps for itself, like the AYN Thor's, when the
 	 * second screen with its PS button isn't there
 	 */
+	/**
+	 * Releases everything held from every source: controllers, the on-screen controls, the
+	 * touchpads and the second screen, so the console doesn't see anything stuck in the pressed state.
+	 */
+	private fun releaseAllInput()
+	{
+		viewModel.input.releaseAll()
+		(supportFragmentManager.findFragmentById(R.id.controlsFragment) as? TouchControlsFragment)?.releaseAll()
+		binding.streamTouchpadView.releaseAll()
+		secondScreen?.releaseAll()
+		statsHandler.removeCallbacks(releasePsButtonRunnable)
+		releasePsButtonRunnable.run()
+	}
+
 	private fun pressPsButton()
 	{
 		lastMenuControllerState = com.metallic.chiaki.lib.ControllerState(buttons = com.metallic.chiaki.lib.ControllerState.BUTTON_PS)

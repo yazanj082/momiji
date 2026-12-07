@@ -98,6 +98,7 @@ class SecondScreenPresentation(
 	private val disposable = CompositeDisposable()
 	private var touchpadState = ControllerState()
 	private var buttons = 0U
+	private var binding: SecondScreenBinding? = null
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -105,6 +106,7 @@ class SecondScreenPresentation(
 		window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
 		setCancelable(false)
 		val binding = SecondScreenBinding.inflate(layoutInflater)
+		this.binding = binding
 		setContentView(binding.root)
 		binding.touchpad.controllerState
 			.subscribe {
@@ -141,6 +143,16 @@ class SecondScreenPresentation(
 	}
 
 	private fun update() = stateCallback(ControllerState(buttons = buttons) or touchpadState)
+
+	/** Lets go of its buttons and touchpad, for when the stream loses the input */
+	fun releaseAll()
+	{
+		binding?.touchpad?.releaseAll()
+		if(buttons == 0U)
+			return
+		buttons = 0U
+		update()
+	}
 
 	override fun dispatchKeyEvent(event: KeyEvent) = keyCallback(event)
 

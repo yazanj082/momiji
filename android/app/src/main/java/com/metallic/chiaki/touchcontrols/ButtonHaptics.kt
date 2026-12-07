@@ -9,13 +9,20 @@ import com.metallic.chiaki.common.Preferences
 
 class ButtonHaptics(val context: Context)
 {
-	private val enabled = Preferences(context).buttonHapticEnabled
+	private var enabled = Preferences(context).buttonHapticEnabled
+	private val vibrator by lazy { context.getSystemService(AppCompatActivity.VIBRATOR_SERVICE) as Vibrator? }
+
+	/** Reads the setting again (it may have changed in Settings meanwhile) */
+	fun refresh()
+	{
+		enabled = Preferences(context).buttonHapticEnabled
+	}
 
 	fun trigger(harder: Boolean = false)
 	{
 		if(!enabled)
 			return
-		val vibrator = context.getSystemService(AppCompatActivity.VIBRATOR_SERVICE) as Vibrator
+		val vibrator = vibrator ?: return
 		if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
 			vibrator.vibrate(
 				if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
@@ -24,6 +31,7 @@ class ButtonHaptics(val context: Context)
 					VibrationEffect.createOneShot(10, if(harder) 200 else 100)
 			)
 		else
+			@Suppress("DEPRECATION")
 			vibrator.vibrate(10)
 	}
 }

@@ -155,12 +155,13 @@ class TouchpadView @JvmOverloads constructor(
 					triggerStateChanged()
 			}
 			// The system took the touches away (a gesture, a screenshot)
-			MotionEvent.ACTION_CANCEL -> releaseAllTouches()
+			MotionEvent.ACTION_CANCEL -> releaseAll()
 		}
 		return true
 	}
 
-	private fun releaseAllTouches()
+	/** Lifts every finger and the click, for when the touches are taken away or the input is lost */
+	fun releaseAll()
 	{
 		if(pointerTouches.isEmpty() && shortPressingTouches.isEmpty() && !buttonHeld)
 			return
@@ -175,6 +176,12 @@ class TouchpadView @JvmOverloads constructor(
 		buttonHeld = false
 		state.buttons = state.buttons and ControllerState.BUTTON_TOUCHPAD.inv()
 		triggerStateChanged()
+	}
+
+	override fun onDetachedFromWindow()
+	{
+		releaseAll()
+		super.onDetachedFromWindow()
 	}
 
 	private fun triggerShortButtonPress(touch: Touch)

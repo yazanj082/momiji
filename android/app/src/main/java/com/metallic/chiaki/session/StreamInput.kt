@@ -259,8 +259,10 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	/** Called on the main thread */
 	private fun controllerStateUpdated()
 	{
-		val state = sendControllerState()
-		val comboHeld = state.buttons and MENU_COMBO == MENU_COMBO
+		sendControllerState()
+		// Only from a controller: the combo is for setups without a touchscreen (TV boxes), and
+		// on-screen buttons pressed together (or a custom button) must not open the menu
+		val comboHeld = (keyControllerState.buttons or motionControllerState.buttons) and MENU_COMBO == MENU_COMBO
 		val comboPressed = comboHeld && !menuComboActive
 		menuComboActive = comboHeld
 		// After sending, so the released buttons of the menu are the last state the console gets

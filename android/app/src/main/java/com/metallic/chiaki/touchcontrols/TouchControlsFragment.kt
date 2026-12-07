@@ -9,10 +9,10 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
-import com.metallic.chiaki.databinding.FragmentControlsBinding
 import com.metallic.chiaki.lib.ControllerState
+import com.metallic.chiaki.lib.ControllerTouch
+import com.metallic.chiaki.touchcontrols.core.ControlsSnapshot
 import io.reactivex.Observable
-import io.reactivex.rxkotlin.Observables.combineLatest
 import io.reactivex.subjects.BehaviorSubject
 import io.reactivex.subjects.Subject
 
@@ -40,56 +40,25 @@ abstract class TouchControlsFragment : Fragment()
 
 	/** A double tap beside the controls */
 	var onBackgroundDoubleTap: (() -> Unit)? = null
+
+	/** Lets go of every button, stick and touch, for when the stream loses the input */
+	open fun releaseAll() {}
 }
 
 class DefaultTouchControlsFragment : TouchControlsFragment()
 {
-	private var _binding: FragmentControlsBinding? = null
-	private val binding get() = _binding!!
+	private var controlsView: ControlsLayoutView? = null
 
 	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-		FragmentControlsBinding.inflate(inflater, container, false).let {
-			_binding = it
-			controllerStateProxy.onNext(
-				combineLatest(ownControllerStateSubject, binding.touchpadView.controllerState) { a, b -> a or b }
-			)
-			it.root
+		ControlsLayoutView(inflater.context).also {
+			controlsView = it
+			it.snapshotCallback = { snapshot -> ownControllerState = snapshot.toControllerState() }
 		}
 
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?)
 	{
 		super.onViewCreated(view, savedInstanceState)
-		binding.controlsBackgroundView.onDoubleTap = { onBackgroundDoubleTap?.invoke() }
-		binding.dpadView.stateChangeCallback = this::dpadStateChanged
-		binding.crossButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_CROSS)
-		binding.moonButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_MOON)
-		binding.pyramidButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_PYRAMID)
-		binding.boxButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_BOX)
-		binding.l1ButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_L1)
-		binding.r1ButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_R1)
-		binding.l3ButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_L3)
-		binding.r3ButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_R3)
-		binding.optionsButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_OPTIONS)
-		binding.shareButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_SHARE)
-		binding.psButtonView.buttonPressedCallback = buttonStateChanged(ControllerState.BUTTON_PS)
-
-		binding.l2ButtonView.buttonPressedCallback = { ownControllerState = ownControllerState.copy().apply { l2State = if(it) 255U else 0U } }
-		binding.r2ButtonView.buttonPressedCallback = { ownControllerState = ownControllerState.copy().apply { r2State = if(it) 255U else 0U } }
-
-		val quantizeStick = { f: Float ->
-			(Short.MAX_VALUE * f).toInt().toShort()
-		}
-
-		binding.leftAnalogStickView.stateChangedCallback = { ownControllerState = ownControllerState.copy().apply {
-			leftX = quantizeStick(it.x)
-			leftY = quantizeStick(it.y)
-		}}
-
-		binding.rightAnalogStickView.stateChangedCallback = { ownControllerState = ownControllerState.copy().apply {
-			rightX = quantizeStick(it.x)
-			rightY = quantizeStick(it.y)
-		}}
-
+		controlsView?.onBackgroundDoubleTap = { onBackgroundDoubleTap?.invoke() }
 		onScreenControlsEnabled?.observe(viewLifecycleOwner, Observer {
 			// Nothing but the picture in the small window, even when a controller is disconnected there
 			val inPictureInPicture = activity?.isInPictureInPictureMode == true
@@ -97,37 +66,26 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		})
 	}
 
-	private fun dpadStateChanged(direction: DPadView.Direction?)
+	override fun onDestroyView()
 	{
-		ownControllerState = ownControllerState.copy().apply {
-			buttons = ((buttons
-						and ControllerState.BUTTON_DPAD_LEFT.inv()
-						and ControllerState.BUTTON_DPAD_RIGHT.inv()
-						and ControllerState.BUTTON_DPAD_UP.inv()
-						and ControllerState.BUTTON_DPAD_DOWN.inv())
-					or when(direction)
-					{
-						DPadView.Direction.UP -> ControllerState.BUTTON_DPAD_UP
-						DPadView.Direction.DOWN -> ControllerState.BUTTON_DPAD_DOWN
-						DPadView.Direction.LEFT -> ControllerState.BUTTON_DPAD_LEFT
-						DPadView.Direction.RIGHT -> ControllerState.BUTTON_DPAD_RIGHT
-						DPadView.Direction.LEFT_UP -> ControllerState.BUTTON_DPAD_LEFT or ControllerState.BUTTON_DPAD_UP
-						DPadView.Direction.LEFT_DOWN -> ControllerState.BUTTON_DPAD_LEFT or ControllerState.BUTTON_DPAD_DOWN
-						DPadView.Direction.RIGHT_UP -> ControllerState.BUTTON_DPAD_RIGHT or ControllerState.BUTTON_DPAD_UP
-						DPadView.Direction.RIGHT_DOWN -> ControllerState.BUTTON_DPAD_RIGHT or ControllerState.BUTTON_DPAD_DOWN
-						null -> 0U
-					})
-		}
+		controlsView = null
+		super.onDestroyView()
 	}
 
-	private fun buttonStateChanged(buttonMask: UInt) = { pressed: Boolean ->
-		ownControllerState = ownControllerState.copy().apply {
-			buttons =
-				if(pressed)
-					buttons or buttonMask
-				else
-					buttons and buttonMask.inv()
-
-		}
+	/** Lets go of every button, stick and touch, for when the stream loses the input */
+	override fun releaseAll()
+	{
+		controlsView?.releaseAll()
 	}
 }
+
+/** What the on-screen controls send, as the controller state for the session */
+fun ControlsSnapshot.toControllerState() = ControllerState(
+	buttons = buttons.toUInt(),
+	l2State = l2.toUByte(),
+	r2State = r2.toUByte(),
+	leftX = leftX,
+	leftY = leftY,
+	rightX = rightX,
+	rightY = rightY,
+	touches = Array(touches.size) { ControllerTouch(touches[it].x.toUShort(), touches[it].y.toUShort(), touches[it].id.toByte()) })
