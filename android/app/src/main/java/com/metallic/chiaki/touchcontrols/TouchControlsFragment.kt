@@ -91,7 +91,9 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 		}}
 
 		onScreenControlsEnabled?.observe(viewLifecycleOwner, Observer {
-			view.visibility = if(it) View.VISIBLE else View.GONE
+			// Nothing but the picture in the small window, even when a controller is disconnected there
+			val inPictureInPicture = activity?.isInPictureInPictureMode == true
+			view.visibility = if(it && !inPictureInPicture) View.VISIBLE else View.GONE
 		})
 	}
 

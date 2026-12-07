@@ -74,6 +74,12 @@ class ButtonView @JvmOverloads constructor(
 		}?.firstOrNull() ?: this
 	}
 
+	/**
+	 * The fingers pressing this button. Android also hands a button the fingers that land where it
+	 * overlaps a closer sibling, which it turns away, so only the ones it took count.
+	 */
+	private val pressingPointerIds = mutableSetOf<Int>()
+
 	override fun onTouchEvent(event: MotionEvent): Boolean
 	{
 		when(event.actionMasked)
@@ -81,9 +87,18 @@ class ButtonView @JvmOverloads constructor(
 			MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
 				if(bestFittingTouchView(event.getX(event.actionIndex), event.getY(event.actionIndex)) != this)
 					return false
+				pressingPointerIds.add(event.getPointerId(event.actionIndex))
 				buttonPressed = true
 			}
-			MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+			// The button stays pressed while another finger still holds it
+			MotionEvent.ACTION_POINTER_UP -> {
+				pressingPointerIds.remove(event.getPointerId(event.actionIndex))
+				if(pressingPointerIds.isEmpty())
+					buttonPressed = false
+			}
+			// The last finger, or the system took the touch away (a gesture, a screenshot)
+			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+				pressingPointerIds.clear()
 				buttonPressed = false
 			}
 		}

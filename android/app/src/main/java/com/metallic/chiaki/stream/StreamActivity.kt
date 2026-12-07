@@ -129,7 +129,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		})
 		binding.onScreenControlsSwitch.setOnCheckedChangeListener { _, isChecked ->
 			viewModel.setOnScreenControlsEnabled(isChecked)
-			showOverlay()
+			if(!isInPictureInPictureMode)
+				showOverlay()
 		}
 		binding.statsSwitch.isChecked = Preferences(this).streamStatsEnabled
 		binding.statsSwitch.setOnCheckedChangeListener { _, isChecked ->
@@ -415,6 +416,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		if(binding.overlay.isVisible)
 			scheduleHideOverlay()
 		(getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(inputDeviceListener, null)
+		// A controller may have been connected or disconnected while paused (e.g. in the small window)
+		viewModel.setControllerConnected(isControllerConnected())
 		viewModel.input.menuComboCallback = { showStreamMenu() }
 	}
 
@@ -578,7 +581,9 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			binding.overlay.isGone = true
 		}
 		binding.statsTextView.isVisible = !isInPictureInPictureMode && Preferences(this).streamStatsEnabled
-		supportFragmentManager.findFragmentById(R.id.controlsFragment)?.view?.isVisible = !isInPictureInPictureMode
+		// Back from the small window, the controls stay hidden if they were off or a controller is connected
+		supportFragmentManager.findFragmentById(R.id.controlsFragment)?.view?.isVisible =
+			!isInPictureInPictureMode && viewModel.onScreenControlsVisible.value == true
 		binding.streamTouchpadView.isVisible = !isInPictureInPictureMode && Preferences(this).touchscreenTouchpadEnabled
 	}
 

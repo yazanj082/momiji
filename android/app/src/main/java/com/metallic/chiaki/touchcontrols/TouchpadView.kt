@@ -5,6 +5,7 @@ package com.metallic.chiaki.touchcontrols
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -120,8 +121,12 @@ class TouchpadView @JvmOverloads constructor(
 			MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
 				pointerTouches.remove(event.getPointerId(event.actionIndex))?.let {
 					removeCallbacks(it.startButtonHoldRunnable)
+					// A finger the system cancelled (e.g. a palm) is not a tap
+					val cancelled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+						event.flags and MotionEvent.FLAG_CANCELED != 0
 					when
 					{
+						cancelled && !buttonHeld -> state.stopTouch(it.stateId)
 						buttonHeld ->
 						{
 							buttonHeld = false
@@ -135,21 +140,41 @@ class TouchpadView @JvmOverloads constructor(
 				}
 			}
 			MotionEvent.ACTION_MOVE -> {
-				val changed = pointerTouches.entries.fold(false) { acc, it ->
-					val index = event.findPointerIndex(it.key)
-					if(index < 0)
-						acc
-					else
+				// Every finger's own position: actionIndex is always 0 on a move
+				var changed = false
+				pointerTouches.forEach { (pointerId, touch) ->
+					val index = event.findPointerIndex(pointerId)
+					if(index >= 0)
 					{
-						it.value.onMove(event.getX(event.actionIndex), event.getY(event.actionIndex))
-						acc || state.setTouchPos(it.value.stateId, touchX(event, index), touchY(event, index))
+						touch.onMove(event.getX(index), event.getY(index))
+						if(state.setTouchPos(touch.stateId, touchX(event, index), touchY(event, index)))
+							changed = true
 					}
 				}
 				if(changed)
 					triggerStateChanged()
 			}
+			// The system took the touches away (a gesture, a screenshot)
+			MotionEvent.ACTION_CANCEL -> releaseAllTouches()
 		}
 		return true
+	}
+
+	private fun releaseAllTouches()
+	{
+		if(pointerTouches.isEmpty() && shortPressingTouches.isEmpty() && !buttonHeld)
+			return
+		pointerTouches.values.forEach {
+			removeCallbacks(it.startButtonHoldRunnable)
+			state.stopTouch(it.stateId)
+		}
+		pointerTouches.clear()
+		removeCallbacks(shortButtonPressLiftRunnable)
+		shortPressingTouches.forEach { state.stopTouch(it.stateId) }
+		shortPressingTouches = listOf()
+		buttonHeld = false
+		state.buttons = state.buttons and ControllerState.BUTTON_TOUCHPAD.inv()
+		triggerStateChanged()
 	}
 
 	private fun triggerShortButtonPress(touch: Touch)

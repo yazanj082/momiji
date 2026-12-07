@@ -39,6 +39,17 @@ class TouchTracker
 				}
 			}
 
+			// The system took the touch away (a gesture, a screenshot): let go, or the stick or
+			// D-pad would stay pushed
+			MotionEvent.ACTION_CANCEL ->
+			{
+				if(pointerId != null)
+				{
+					pointerId = null
+					currentPosition = null
+				}
+			}
+
 			MotionEvent.ACTION_MOVE ->
 			{
 				val pointerId = pointerId
