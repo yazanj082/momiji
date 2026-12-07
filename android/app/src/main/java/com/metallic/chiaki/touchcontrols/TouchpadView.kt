@@ -184,6 +184,22 @@ class TouchpadView @JvmOverloads constructor(
 		super.onDetachedFromWindow()
 	}
 
+	override fun onVisibilityChanged(changedView: View, visibility: Int)
+	{
+		super.onVisibilityChanged(changedView, visibility)
+		// Hidden (e.g. in picture-in-picture) with a finger on it: no stuck touch, no tap afterwards.
+		// Not attached: also called from View's constructor, before this class's fields exist.
+		if(visibility != VISIBLE && isAttachedToWindow)
+			releaseAll()
+	}
+
+	override fun onWindowFocusChanged(hasWindowFocus: Boolean)
+	{
+		super.onWindowFocusChanged(hasWindowFocus)
+		if(hasWindowFocus)
+			haptics.refresh()
+	}
+
 	private fun triggerShortButtonPress(touch: Touch)
 	{
 		shortPressingTouches = shortPressingTouches + listOf(touch)

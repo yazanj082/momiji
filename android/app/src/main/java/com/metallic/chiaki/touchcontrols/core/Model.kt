@@ -102,7 +102,13 @@ enum class FaceButton(val bits: Int)
 	CROSS(Buttons.CROSS),
 	MOON(Buttons.MOON),
 	PYRAMID(Buttons.PYRAMID),
-	BOX(Buttons.BOX)
+	BOX(Buttons.BOX);
+
+	companion object
+	{
+		/** values() makes a new array on every call */
+		val ALL: List<FaceButton> = values().toList()
+	}
 }
 
 /**

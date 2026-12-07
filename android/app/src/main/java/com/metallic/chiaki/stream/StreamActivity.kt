@@ -444,6 +444,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	override fun onPause()
 	{
 		super.onPause()
+		// Left (picture-in-picture, another app on top): the releases of what is held won't come here
+		releaseAllInput()
 		viewModel.input.menuComboCallback = null
 		(getSystemService(INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(inputDeviceListener)
 	}
@@ -986,15 +988,13 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	}
 
 	/**
-	 * For controllers whose home button Android keeps for itself, like the AYN Thor's, when the
-	 * second screen with its PS button isn't there
-	 */
-	/**
 	 * Releases everything held from every source: controllers, the on-screen controls, the
 	 * touchpads and the second screen, so the console doesn't see anything stuck in the pressed state.
 	 */
 	private fun releaseAllInput()
 	{
+		if(!::viewModel.isInitialized || !::binding.isInitialized)
+			return
 		viewModel.input.releaseAll()
 		(supportFragmentManager.findFragmentById(R.id.controlsFragment) as? TouchControlsFragment)?.releaseAll()
 		binding.streamTouchpadView.releaseAll()
@@ -1003,6 +1003,10 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		releasePsButtonRunnable.run()
 	}
 
+	/**
+	 * For controllers whose home button Android keeps for itself, like the AYN Thor's, when the
+	 * second screen with its PS button isn't there
+	 */
 	private fun pressPsButton()
 	{
 		lastMenuControllerState = com.metallic.chiaki.lib.ControllerState(buttons = com.metallic.chiaki.lib.ControllerState.BUTTON_PS)

@@ -184,7 +184,7 @@ class FaceBehaviour internal constructor(resolved: ResolvedElement, host: Behavi
 
 	override fun contribute(c: Contribution)
 	{
-		FaceButton.values().forEach {
+		FaceButton.ALL.forEach {
 			if(pressed(it))
 				c.buttons = c.buttons or it.bits
 		}
@@ -364,10 +364,15 @@ class StickBehaviour internal constructor(resolved: ResolvedElement, host: Behav
 		val radius = resolved.stickRadius
 		if(radius <= 0f)
 			return
+		val newCenter = center == null
 		val c = center ?: (x to y).also { center = it }
 		val dirX = x - c.first
 		val dirY = y - c.second
 		val length = sqrt(dirX * dirX + dirY * dirY)
+		val oldHandleX = handleX
+		val oldHandleY = handleY
+		val oldStateX = stateX
+		val oldStateY = stateY
 		if(length > 0f)
 		{
 			val strength = if(length > radius) 1.0f else length / radius
@@ -386,7 +391,10 @@ class StickBehaviour internal constructor(resolved: ResolvedElement, host: Behav
 			stateX = 0f
 			stateY = 0f
 		}
-		changed()
+		// A finger that moves without changing anything (e.g. a pegged stick moved along its
+		// direction) redraws nothing
+		if(newCenter || handleX != oldHandleX || handleY != oldHandleY || stateX != oldStateX || stateY != oldStateY)
+			changed()
 	}
 
 	override fun released()

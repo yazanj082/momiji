@@ -186,7 +186,9 @@ class ControlsEngine(private val scheduler0: Scheduler, private val listener: Co
 			else
 				background.move(p.id, p.x, p.y)
 		}
-		emit()
+		// Every change of what is drawn or sent marks its control as changed
+		if(dirty.isNotEmpty())
+			emit()
 	}
 
 	fun pointerUp(pointerId: Int, x: Float, y: Float, timeMs: Long, cancelled: Boolean)

@@ -5,6 +5,7 @@ package com.metallic.chiaki.touchcontrols
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -77,7 +78,7 @@ class ControlsLayoutView @JvmOverloads constructor(
 
 		override fun onElementChanged(behaviour: Behaviour)
 		{
-			renderViews[behaviour.id]?.invalidate()
+			renderViews[behaviour.id]?.behaviourChanged()
 		}
 
 		override fun onHaptic(strong: Boolean) = haptics.trigger(strong)
@@ -114,18 +115,25 @@ class ControlsLayoutView @JvmOverloads constructor(
 
 	private val viewport get() = Viewport(width, height, resources.displayMetrics.density)
 
-	private fun rebuild()
+	/**
+	 * Places the controls again and makes their pictures. [inLayout]: called while this view is being
+	 * laid out (from onSizeChanged), where adding views must not ask for another layout pass.
+	 */
+	private fun rebuild(inLayout: Boolean = false)
 	{
 		builtDensity = resources.displayMetrics.density
 		engine.gestures = gestureConfig()
 		engine.setLayout(LayoutResolver.resolve(controlsLayout, viewport))
-		removeAllViews()
+		if(inLayout)
+			removeAllViewsInLayout()
+		else
+			removeAllViews()
 		renderViews.clear()
 		val opacity = controlsLayout.opacity
 		val parentRect = { PxRect(0f, 0f, width.toFloat(), height.toFloat()) }
 		for(b in engine.behaviours)
 		{
-			val o = opacity * b.resolved.element.opacity
+			val o = (opacity * b.resolved.element.opacity).coerceIn(ControlLayout.MIN_OPACITY, ControlLayout.MAX_OPACITY)
 			val view = when(b)
 			{
 				is ButtonBehaviour -> ButtonRenderView(context, b, o, BuiltinButton.forId(b.id) ?: continue)
@@ -136,15 +144,20 @@ class ControlsLayoutView @JvmOverloads constructor(
 				else -> continue
 			}
 			renderViews[b.id] = view
-			addView(view)
+			if(inLayout)
+				addViewInLayout(view, -1, generateDefaultLayoutParams(), true)
+			else
+				addView(view)
 		}
-		requestLayout()
+		if(!inLayout)
+			requestLayout()
 	}
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int)
 	{
 		super.onSizeChanged(w, h, oldw, oldh)
-		rebuild()
+		// onLayout follows right away and places the new pictures
+		rebuild(inLayout = true)
 	}
 
 	private var builtDensity = 0f
@@ -154,33 +167,33 @@ class ControlsLayoutView @JvmOverloads constructor(
 		super.onConfigurationChanged(newConfig)
 		// The density can change without a new activity (DeX), and the size may stay the same
 		post {
-			if(resources.displayMetrics.density != builtDensity)
+			if(isAttachedToWindow && resources.displayMetrics.density != builtDensity)
 				rebuild()
 		}
 	}
 
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
 	{
-		val w = getDefaultSize(suggestedMinimumWidth, widthMeasureSpec)
-		val h = getDefaultSize(suggestedMinimumHeight, heightMeasureSpec)
-		setMeasuredDimension(w, h)
-		for(i in 0 until childCount)
-		{
-			val child = getChildAt(i) as ControlRenderView
-			val f = child.frame
-			child.measure(
-				MeasureSpec.makeMeasureSpec(f.width.toInt().coerceAtLeast(0), MeasureSpec.EXACTLY),
-				MeasureSpec.makeMeasureSpec(f.height.toInt().coerceAtLeast(0), MeasureSpec.EXACTLY))
-		}
+		setMeasuredDimension(
+			getDefaultSize(suggestedMinimumWidth, widthMeasureSpec),
+			getDefaultSize(suggestedMinimumHeight, heightMeasureSpec))
 	}
 
+	/** The pictures' sizes come from the layout, so they are measured here, also when just made in onSizeChanged */
 	override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int)
 	{
 		for(i in 0 until childCount)
 		{
 			val child = getChildAt(i) as ControlRenderView
 			val f = child.frame
-			child.layout(f.left.toInt(), f.top.toInt(), f.right.toInt(), f.bottom.toInt())
+			val left = f.left.toInt()
+			val top = f.top.toInt()
+			val right = f.right.toInt()
+			val bottom = f.bottom.toInt()
+			child.measure(
+				MeasureSpec.makeMeasureSpec((right - left).coerceAtLeast(0), MeasureSpec.EXACTLY),
+				MeasureSpec.makeMeasureSpec((bottom - top).coerceAtLeast(0), MeasureSpec.EXACTLY))
+			child.layout(left, top, right, bottom)
 		}
 	}
 
@@ -205,7 +218,7 @@ class ControlsLayoutView @JvmOverloads constructor(
 			MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
 				val i = event.actionIndex
 				// A finger the system cancelled (e.g. a palm) isn't a tap
-				val cancelled = event.flags and MotionEvent.FLAG_CANCELED != 0
+				val cancelled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && event.flags and MotionEvent.FLAG_CANCELED != 0
 				engine.pointerUp(event.getPointerId(i), event.getX(i), event.getY(i), time, cancelled)
 			}
 			MotionEvent.ACTION_CANCEL -> engine.resetAll()
@@ -228,12 +241,15 @@ class ControlsLayoutView @JvmOverloads constructor(
 		// Split screen, DeX and dialogs take the input without pausing the activity
 		if(!hasWindowFocus)
 			engine.resetAll()
+		else
+			haptics.refresh()
 	}
 
 	override fun onVisibilityChanged(changedView: android.view.View, visibility: Int)
 	{
 		super.onVisibilityChanged(changedView, visibility)
-		if(visibility != VISIBLE)
+		// Not attached: also called from View's constructor, before this class's fields exist
+		if(visibility != VISIBLE && isAttachedToWindow)
 			engine.resetAll()
 	}
 

@@ -68,6 +68,11 @@ class DefaultTouchControlsFragment : TouchControlsFragment()
 
 	override fun onDestroyView()
 	{
+		controlsView?.let {
+			it.releaseAll()
+			it.snapshotCallback = null
+			it.onBackgroundDoubleTap = null
+		}
 		controlsView = null
 		super.onDestroyView()
 	}

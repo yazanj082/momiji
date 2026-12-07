@@ -68,6 +68,9 @@ abstract class ControlRenderView(context: Context, val behaviour: Behaviour, pri
 
 	/** Sets the pictures' bounds, once per layout (never while drawing) */
 	protected abstract fun placeDrawables()
+
+	/** The control's state changed; redraws if that changes the picture */
+	open fun behaviourChanged() = invalidate()
 }
 
 class ButtonRenderView(context: Context, private val button: ButtonBehaviour, opacity: Float, builtin: BuiltinButton) : ControlRenderView(context, button, opacity)
@@ -133,7 +136,7 @@ class FaceRenderView(context: Context, private val face: FaceBehaviour, opacity:
 	{
 		super.onDraw(canvas)
 		// The old order: cross, moon, pyramid, box
-		FaceButton.values().forEachIndexed { i, b ->
+		FaceButton.ALL.forEachIndexed { i, b ->
 			(if(face.pressed(b)) pressed[i] else idle[i]).draw(canvas)
 		}
 	}
@@ -187,23 +190,45 @@ class StickRenderView(context: Context, private val stick: StickBehaviour, opaci
 
 	override fun placeDrawables() {}
 
-	override fun onDraw(canvas: Canvas)
+	/** The base's and the handle's bounds, in the zone's coordinates; null when nothing is drawn */
+	private var drawn: IntArray? = null
+
+	private fun bounds(): IntArray?
 	{
-		super.onDraw(canvas)
-		val center = stick.center ?: return
+		val center = stick.center ?: return null
 		val zone = behaviour.resolved.rect
 		val radius = behaviour.resolved.stickRadius
 		val handleRadius = behaviour.resolved.handleRadius
 		// As the old view did, in its zone's coordinates (the integer conversion rounds towards zero)
-		canvas.translate(zone.left, zone.top)
 		val cx = center.first - zone.left
 		val cy = center.second - zone.top
 		val circleRadius = radius + handleRadius
-		base.setBounds((cx - circleRadius).toInt(), (cy - circleRadius).toInt(), (cx + circleRadius).toInt(), (cy + circleRadius).toInt())
-		base.draw(canvas)
 		val hx = cx + stick.handleX * radius
 		val hy = cy + stick.handleY * radius
-		handle.setBounds((hx - handleRadius).toInt(), (hy - handleRadius).toInt(), (hx + handleRadius).toInt(), (hy + handleRadius).toInt())
+		return intArrayOf(
+			(cx - circleRadius).toInt(), (cy - circleRadius).toInt(), (cx + circleRadius).toInt(), (cy + circleRadius).toInt(),
+			(hx - handleRadius).toInt(), (hy - handleRadius).toInt(), (hx + handleRadius).toInt(), (hy + handleRadius).toInt())
+	}
+
+	override fun behaviourChanged()
+	{
+		// It covers the whole screen, so only when a picture moved by a pixel or more
+		if(!bounds().contentEquals(drawn))
+			invalidate()
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		super.onDraw(canvas)
+		val b = bounds()
+		drawn = b
+		if(b == null)
+			return
+		val zone = behaviour.resolved.rect
+		canvas.translate(zone.left, zone.top)
+		base.setBounds(b[0], b[1], b[2], b[3])
+		base.draw(canvas)
+		handle.setBounds(b[4], b[5], b[6], b[7])
 		handle.draw(canvas)
 	}
 }
@@ -219,12 +244,26 @@ class TouchpadRenderView(context: Context, private val touchpad: TouchpadBehavio
 		pressed.place(behaviour.resolved.drawRect)
 	}
 
+	/** What is drawn: nothing, idle or pressed. The fingers' positions aren't drawn. */
+	private var drawn = 0
+
+	private fun picture() = if(!touchpad.touched) 0 else if(touchpad.clicked) 2 else 1
+
+	override fun behaviourChanged()
+	{
+		if(picture() != drawn)
+			invalidate()
+	}
+
 	override fun onDraw(canvas: Canvas)
 	{
 		super.onDraw(canvas)
+		drawn = picture()
 		// Only while a finger is on it, as before
-		if(!touchpad.touched)
-			return
-		(if(touchpad.clicked) pressed else idle).draw(canvas)
+		when(drawn)
+		{
+			1 -> idle.draw(canvas)
+			2 -> pressed.draw(canvas)
+		}
 	}
 }
