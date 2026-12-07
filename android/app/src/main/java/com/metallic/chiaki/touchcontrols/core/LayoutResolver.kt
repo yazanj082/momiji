@@ -3,7 +3,9 @@
 package com.metallic.chiaki.touchcontrols.core
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
 
 /** A rectangle in pixels; contains() is half-open like Android's views: [left, right) × [top, bottom) */
@@ -62,7 +64,7 @@ object LayoutResolver
 	/** Like Android's getDimensionPixelSize: rounded, and at least 1 px for anything not zero */
 	internal fun sizePx(dp: Float, pxPerDp: Float): Float
 	{
-		if(dp <= 0f)
+		if(!(dp > 0f) || !(pxPerDp > 0f))
 			return 0f
 		val v = (dp * pxPerDp + 0.5f).toInt()
 		return if(v == 0) 1f else v.toFloat()
@@ -96,7 +98,9 @@ object LayoutResolver
 	{
 		val pxPerDp = viewport.density * layoutScale
 		val fill = element.fill
-		val rect = if(fill != null)
+		val rect = if(viewport.width <= 0 || viewport.height <= 0 || !(pxPerDp > 0f))
+			PxRect.EMPTY
+		else if(fill != null)
 			fillRect(fill, viewport, pxPerDp)
 		else
 			placedRect(element, viewport, pxPerDp)
@@ -129,6 +133,8 @@ object LayoutResolver
 			ElementType.TOUCHPAD -> roundPx(width * DefaultLayout.TOUCHPAD_RATIO)
 			else -> sizePx(element.heightDp, pxPerDp)
 		}
+		if(width <= 0f || height <= 0f)
+			return PxRect.EMPTY
 		// Too big for the screen (a small window): smaller, same shape
 		if(width > viewport.width || height > viewport.height)
 		{
@@ -188,8 +194,10 @@ object LayoutResolver
 		val sx = rx * shrink
 		val sy = ry * shrink
 		// Each button covers half of the cluster towards its side (88 of 176 dp), across the full other side
-		val halfW = sizePx(DefaultLayout.FACE_SIZE_DP * 0.5f * sx, pxPerDp)
-		val halfH = sizePx(DefaultLayout.FACE_SIZE_DP * 0.5f * sy, pxPerDp)
+		// At least half of the cluster, so no line between them is left without a button (it could, by
+		// rounding, at sizes the old layout never had)
+		val halfW = max(sizePx(DefaultLayout.FACE_SIZE_DP * 0.5f * sx, pxPerDp), ceil(rect.width * 0.5f))
+		val halfH = max(sizePx(DefaultLayout.FACE_SIZE_DP * 0.5f * sy, pxPerDp), ceil(rect.height * 0.5f))
 		val l = rect.left
 		val t = rect.top
 		val r = rect.right
@@ -232,6 +240,8 @@ object LayoutResolver
 	fun anchorsFor(rect: PxRect, viewport: Viewport, layoutScale: Float): Pair<Anchor, Anchor>
 	{
 		val pxPerDp = viewport.density * layoutScale
+		if(!(pxPerDp > 0f) || viewport.width <= 0 || viewport.height <= 0)
+			return Anchor(0f, 0f) to Anchor(0f, 0f)
 		fun axis(start: Float, size: Float, viewSize: Int): Anchor
 		{
 			val center = start + size * 0.5f

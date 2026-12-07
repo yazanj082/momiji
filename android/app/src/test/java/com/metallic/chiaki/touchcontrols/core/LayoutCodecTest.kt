@@ -101,8 +101,8 @@ class LayoutCodecTest
 		val json = LayoutCodec.encode(LayoutStore("a", listOf(sample())))
 			.replace(Regex("\"width\": 96\\.0"), "\"width\": \"wide\"")
 		val layout = LayoutCodec.decode(json, newId).layouts.single()
-		// L1 without a usable size goes back to its default place, still visible
-		assertEquals(DefaultLayout.element("l1"), layout.element("l1"))
+		// L1 without a usable size goes back to its default place, keeping its visibility and opacity
+		assertEquals(DefaultLayout.element("l1")!!.copy(opacity = 2f), layout.element("l1"))
 	}
 
 	@Test
@@ -219,5 +219,41 @@ class LayoutCodecTest
 		val tp = r.first { it.id == ElementIds.TOUCHPAD }.rect
 		assertEquals(942f / 1920f, tp.height / tp.width, 0.01f)
 		assertNotEquals(0f, tp.width)
+	}
+
+	@Test
+	fun nonFiniteValuesNeverReachTheFile()
+	{
+		val l = sample()
+		val broken = l.copy(opacity = Float.NaN, elements = l.elements.map {
+			if(it.id == ElementIds.STICK_RIGHT) it.copy(stick = StickConfig(StickMode.FIXED, Float.NaN)) else it
+		})
+		val clean = LayoutCodec.sanitize(broken)
+		assertEquals(StickConfig.DEFAULT_RADIUS_DP, clean.element(ElementIds.STICK_RIGHT)!!.stick!!.radiusDp)
+		assertEquals(1f, clean.opacity)
+		// Writing never fails, even given a broken layout
+		val json = LayoutCodec.encode(LayoutStore("a", listOf(broken.copy(elements = broken.elements.map { if(it.id == "l1") it.copy(widthDp = Float.POSITIVE_INFINITY) else it }))))
+		assertTrue(LayoutCodec.decode(json, newId).layouts.size == 1)
+	}
+
+	@Test
+	fun badVersionsMissingLayoutsAndTrailingTextAreRefused()
+	{
+		val good = LayoutCodec.encode(LayoutStore("a", listOf(sample())))
+		for(json in listOf(
+			good.replace("\"version\": 1", "\"version\": 0"),
+			good.replace("\"version\": 1", "\"version\": 1.5"),
+			"{\"format\":\"momiji-controls\",\"version\":1}",
+			"{\"format\":\"momiji-controls\",\"version\":1,\"layouts\":null}",
+			good + " trailing"))
+		{
+			try
+			{
+				LayoutCodec.decode(json, newId)
+				fail("accepted: ${json.take(80)}")
+			}
+			catch(e: LayoutCodec.FormatException) {}
+		}
+		assertEquals(1, LayoutCodec.decode(good, newId).layouts.size)
 	}
 }

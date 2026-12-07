@@ -224,4 +224,19 @@ class OldLayoutParityTest
 		assertTrue(face.contains(x, y))
 		assertEquals("r1", newHit(engine, x, y))
 	}
+
+	@Test
+	fun bordersAndTiesGoWhereTheyWentBefore()
+	{
+		// Whole-pixel positions: exactly on the edges, where half-open bounds and ties decide
+		for(s in listOf(Screen(2400, 1080, 3f), Screen(2340, 1080, 2.625f)))
+		{
+			val old = oldLayout(s)
+			val engine = engine()
+			engine.setLayout(LayoutResolver.resolve(DefaultLayout.layout, Viewport(s.widthPx, s.heightPx, s.density)))
+			for(y in 0 until s.heightPx step 2)
+				for(x in 0 until s.widthPx step 2)
+					assertEquals("$s at ($x, $y)", oldHit(old, x.toFloat(), y.toFloat()), newHit(engine, x.toFloat(), y.toFloat()))
+		}
+	}
 }

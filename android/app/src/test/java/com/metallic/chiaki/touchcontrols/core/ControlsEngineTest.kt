@@ -392,16 +392,6 @@ class ControlsEngineTest
 		assertReleased()
 	}
 
-	@Test
-	fun cancelReleasesFingersButKeepsToggles()
-	{
-		load(withCustoms(custom("t1", Buttons.BOX, CustomMode.TOGGLE)))
-		down(0, center("t1"))
-		up(0)
-		down(1, center("l1"))
-		engine.cancelPointers()
-		assertEquals(Buttons.BOX, buttons)
-	}
 
 	@Test
 	fun staleFingerIsLiftedWhenItsIdComesBack()
@@ -473,5 +463,279 @@ class ControlsEngineTest
 		move(0, tp.centerX + 30f to tp.centerY)
 		assertTrue(listener.last !== first)
 		assertTrue(listener.last.touches[0].x != first.touches[0].x)
+	}
+
+	@Test
+	fun fixedStickReactsOnItsRoundBaseOnly()
+	{
+		val stick = DefaultLayout.layout.element(ElementIds.STICK_LEFT)!!.copy(
+			fill = null, x = Anchor(0f, 200f), y = Anchor(1f, -20f), widthDp = 160f, heightDp = 160f,
+			stick = StickConfig(StickMode.FIXED))
+		load(DefaultLayout.layout.copy(id = "t", elements = DefaultLayout.layout.elements.map { if(it.id == stick.id) stick else it }))
+		val r = engine.behaviour(ElementIds.STICK_LEFT)!!.resolved.rect
+		// The corner of its square is outside the circle: nothing there
+		assertNull(engine.hit(r.right - 2f, r.bottom - 2f))
+		assertEquals(ElementIds.STICK_LEFT, engine.hit(r.centerX, r.centerY)?.id)
+	}
+
+	@Test
+	fun resetEndsATouchpadClickInProgress()
+	{
+		val c = engine.behaviour(ElementIds.TOUCHPAD)!!.resolved.rect.let { it.centerX to it.centerY }
+		down(0, c)
+		up(0)
+		assertEquals(Buttons.TOUCHPAD, buttons)
+		engine.resetAll()
+		assertReleased()
+		assertEquals(0, scheduler.pending)
+	}
+
+	@Test
+	fun resetAlsoEndsToggles()
+	{
+		load(withCustoms(custom("t1", Buttons.BOX, CustomMode.TOGGLE)))
+		down(0, center("t1"))
+		up(0)
+		assertEquals(Buttons.BOX, buttons)
+		engine.resetAll()
+		assertEquals(0, buttons)
+	}
+
+	@Test
+	fun newGestureLiftsFingersWhoseLiftWasLost()
+	{
+		down(1, center("l1"))
+		engine.pointerDown(0, center("r1").first, center("r1").second, scheduler.now, first = true)
+		assertEquals(Buttons.R1, buttons)
+		up(1)
+		assertEquals(Buttons.R1, buttons)
+	}
+
+	/** The old DPadView, as it was */
+	private class OldDPad(val width: Float, val height: Float)
+	{
+		var state: DPadDirection? = null
+		private fun directionForPosition(position: com.metallic.chiaki.touchcontrols.Vector): DPadDirection
+		{
+			val dir = (position / com.metallic.chiaki.touchcontrols.Vector(width, height) - 0.5f) * 2.0f
+			val angleSection = kotlin.math.PI.toFloat() * 2.0f / 8.0f
+			val angle = kotlin.math.atan2(dir.x, dir.y) + kotlin.math.PI + angleSection * 0.5f
+			return when
+			{
+				angle < 1.0f * angleSection -> DPadDirection.UP
+				angle < 2.0f * angleSection -> DPadDirection.LEFT_UP
+				angle < 3.0f * angleSection -> DPadDirection.LEFT
+				angle < 4.0f * angleSection -> DPadDirection.LEFT_DOWN
+				angle < 5.0f * angleSection -> DPadDirection.DOWN
+				angle < 6.0f * angleSection -> DPadDirection.RIGHT_DOWN
+				angle < 7.0f * angleSection -> DPadDirection.RIGHT
+				angle < 8.0f * angleSection -> DPadDirection.RIGHT_UP
+				else -> DPadDirection.UP
+			}
+		}
+		fun update(position: com.metallic.chiaki.touchcontrols.Vector?)
+		{
+			state = if(position == null) null else
+			{
+				val xFrac = 2.0f * (position.x / width - 0.5f)
+				val yFrac = 2.0f * (position.y / height - 0.5f)
+				val radiusSq = xFrac * xFrac + yFrac * yFrac
+				if(radiusSq < 0.3f * 0.3f && state != null) state else directionForPosition(position)
+			}
+		}
+	}
+
+	@Test
+	fun dpadMatchesTheOldViewEverywhere()
+	{
+		val r = engine.behaviour("dpad")!!.resolved.rect
+		val old = OldDPad(r.width, r.height)
+		var y = 0f
+		while(y < r.height)
+		{
+			// A fresh touch at the left edge, then sliding across the row and beyond
+			down(0, r.left + 1f to r.top + y)
+			old.update(com.metallic.chiaki.touchcontrols.Vector(1f, y))
+			var x = -20f
+			while(x < r.width + 20f)
+			{
+				move(0, r.left + x to r.top + y)
+				old.update(com.metallic.chiaki.touchcontrols.Vector(x, y))
+				assertEquals("at $x,$y", old.state?.bits ?: 0, buttons)
+				x += 3f
+			}
+			up(0)
+			old.update(null)
+			y += 7f
+		}
+	}
+
+	@Test
+	fun stickMatchesTheOldViewEverywhere()
+	{
+		val zone = engine.behaviour(ElementIds.STICK_LEFT)!!.resolved
+		val radius = zone.stickRadius
+		val start = zone.rect.centerX to zone.rect.centerY
+		down(0, start)
+		var dy = -2f * radius
+		while(dy <= 2f * radius)
+		{
+			var dx = -2f * radius
+			while(dx <= 2f * radius)
+			{
+				move(0, start.first + dx to start.second + dy)
+				// The old AnalogStickView
+				val length = kotlin.math.sqrt(dx * dx + dy * dy)
+				var sx = 0f
+				var sy = 0f
+				if(length > 0)
+				{
+					val strength = if(length > radius) 1.0f else length / radius
+					val nx = dx / length
+					val ny = dy / length
+					val box = if(kotlin.math.abs(nx) > kotlin.math.abs(ny)) kotlin.math.abs(nx) else kotlin.math.abs(ny)
+					sx = nx / box * strength
+					sy = ny / box * strength
+				}
+				assertEquals((Short.MAX_VALUE * sx).toInt().toShort(), listener.last.leftX)
+				assertEquals((Short.MAX_VALUE * sy).toInt().toShort(), listener.last.leftY)
+				dx += radius / 9f
+			}
+			dy += radius / 9f
+		}
+	}
+
+	private fun tap(at: Pair<Float, Float>, holdMs: Long = 80, cancelled: Boolean = false)
+	{
+		down(0, at)
+		scheduler.advance(holdMs)
+		up(0, at, cancelled)
+	}
+
+	@Test
+	fun doubleTapRules()
+	{
+		val spot = viewport.width / 2f to viewport.height / 2f
+		// Too quick after the first lift
+		tap(spot); scheduler.advance(30); down(0, spot); up(0, spot)
+		assertEquals(0, listener.doubleTaps)
+		scheduler.advance(1000)
+		// The first finger wandered off
+		down(0, spot); move(0, spot.first + 20f * density to spot.second); up(0, spot)
+		scheduler.advance(100); down(0, spot); up(0, spot)
+		assertEquals(0, listener.doubleTaps)
+		scheduler.advance(1000)
+		// The first one was cancelled
+		tap(spot, cancelled = true); scheduler.advance(100); down(0, spot); up(0, spot)
+		assertEquals(0, listener.doubleTaps)
+		scheduler.advance(1000)
+		// The first finger stayed down long: the second comes 300 ms after the first went down
+		tap(spot, holdMs = 250); scheduler.advance(60); down(0, spot); up(0, spot)
+		assertEquals(0, listener.doubleTaps)
+		scheduler.advance(1000)
+		// Two fingers at once beside the controls aren't taps
+		down(0, spot); down(1, spot.first + 30f to spot.second); up(1); up(0)
+		scheduler.advance(100); down(0, spot)
+		assertEquals(0, listener.doubleTaps)
+		up(0)
+		scheduler.advance(1000)
+		// And a real one
+		tap(spot); scheduler.advance(100); down(0, spot)
+		assertEquals(1, listener.doubleTaps)
+	}
+
+	@Test
+	fun faceSlideOntoAButtonAnotherFingerHolds()
+	{
+		val face = engine.behaviour("face")!!.resolved
+		val cross = face.faceDrawRects[0].let { it.centerX to it.centerY }
+		val moon = face.faceDrawRects[1].let { it.centerX to it.centerY }
+		down(0, cross)
+		down(1, moon)
+		assertEquals(Buttons.CROSS or Buttons.MOON, buttons)
+		move(0, moon)
+		assertEquals(Buttons.MOON, buttons)
+		assertEquals(2, listener.haptics.size)
+		up(0)
+		assertEquals(Buttons.MOON, buttons)
+		up(1)
+		assertEquals(0, buttons)
+	}
+
+	@Test
+	fun secondFingerOnAToggleDoesNotFlipIt()
+	{
+		load(withCustoms(custom("t1", Buttons.BOX, CustomMode.TOGGLE)))
+		down(0, center("t1"))
+		down(1, center("t1"))
+		up(0)
+		up(1)
+		assertEquals(Buttons.BOX, buttons)
+	}
+
+	@Test
+	fun turboKeepsGoingWhileAnotherFingerHoldsIt()
+	{
+		load(withCustoms(custom("tb", Buttons.CROSS, CustomMode.TURBO)))
+		down(0, center("tb"))
+		down(1, center("tb"))
+		up(0)
+		scheduler.advance(50)
+		assertEquals(0, buttons)
+		scheduler.advance(50)
+		assertEquals(Buttons.CROSS, buttons)
+		up(1)
+		assertEquals(0, buttons)
+		assertEquals(0, scheduler.pending)
+	}
+
+	@Test
+	fun resettingFromAHapticCallbackLeavesNothingRunning()
+	{
+		load(withCustoms(custom("tb", Buttons.CROSS, CustomMode.TURBO)))
+		val resetting = object : ControlsListener by listener
+		{
+			override fun onHaptic(strong: Boolean) = engine.resetAll()
+		}
+		engine = ControlsEngine(scheduler, resetting, GestureConfig(density, 8f * density, 100f * density))
+		load(withCustoms(custom("tb", Buttons.CROSS, CustomMode.TURBO)))
+		down(0, center("tb"))
+		scheduler.advance(1000)
+		assertEquals(0, buttons)
+		assertEquals(0, scheduler.pending)
+		val tp = engine.behaviour(ElementIds.TOUCHPAD)!!.resolved.rect
+		down(1, tp.centerX to tp.centerY)
+		assertReleased()
+	}
+
+	@Test
+	fun noScreenNoControls()
+	{
+		engine.setLayout(LayoutResolver.resolve(DefaultLayout.layout, Viewport(0, 0, density)))
+		assertTrue(engine.behaviours.isEmpty())
+		down(0, 10f to 10f)
+		assertEquals(0, buttons)
+	}
+
+	@Test
+	fun faceClusterHasNoHoleBetweenItsButtons()
+	{
+		for(scale in listOf(0.6f, 0.83f, 1f, 1.1f, 1.37f, 1.6f))
+			for(d in listOf(1f, 1.33125f, 2f, 2.54f, 2.625f, 3f))
+			{
+				val face = LayoutResolver.resolve(DefaultLayout.layout.copy(scale = scale), Viewport(2400, 1080, d)).first { it.id == "face" }
+				val r = face.rect
+				var y = r.top + 0.5f
+				while(y < r.bottom)
+				{
+					var x = r.left + 0.5f
+					while(x < r.right)
+					{
+						assertTrue("scale $scale d $d at $x,$y", face.faceRects.any { it.contains(x, y) })
+						x += 1f
+					}
+					y += 1f
+				}
+			}
 	}
 }

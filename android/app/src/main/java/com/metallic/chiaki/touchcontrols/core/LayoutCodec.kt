@@ -35,7 +35,10 @@ object LayoutCodec
 
 	// ---- writing ----
 
-	fun encode(store: LayoutStore): String
+	/** Writes the layouts, put right first, so what is written can always be read back */
+	fun encode(store: LayoutStore): String = encodeClean(sanitize(store) { java.util.UUID.randomUUID().toString() })
+
+	private fun encodeClean(store: LayoutStore): String
 	{
 		val buffer = Buffer()
 		JsonWriter.of(buffer).use { w ->
@@ -117,7 +120,16 @@ object LayoutCodec
 	{
 		val root = try
 		{
-			JsonReader.of(Buffer().writeUtf8(json)).use { it.readJsonValue() }
+			JsonReader.of(Buffer().writeUtf8(json)).use {
+				val value = it.readJsonValue()
+				if(it.peek() != JsonReader.Token.END_DOCUMENT)
+					throw FormatException("Text after the end")
+				value
+			}
+		}
+		catch(e: FormatException)
+		{
+			throw e
 		}
 		catch(e: Exception)
 		{
@@ -126,11 +138,12 @@ object LayoutCodec
 		val map = root as? Map<*, *> ?: throw FormatException("Not an object")
 		if(map["format"] != FORMAT)
 			throw FormatException("Unknown format")
-		val version = (map["version"] as? Number)?.toInt() ?: throw FormatException("No version")
-		if(version > VERSION)
-			throw FormatException("Version $version is newer than $VERSION")
+		val version = (map["version"] as? Number)?.toDouble() ?: throw FormatException("No version")
+		if(version != Math.floor(version) || version < 1 || version > VERSION)
+			throw FormatException("Unknown version $version")
+		val rawLayouts = map["layouts"] as? List<*> ?: throw FormatException("No layouts")
 		val layouts = mutableListOf<ControlLayout>()
-		(map["layouts"] as? List<*>)?.forEach { l ->
+		rawLayouts.forEach { l ->
 			if(layouts.size >= MAX_LAYOUTS)
 				return@forEach
 			val layout = readLayout(l as? Map<*, *> ?: return@forEach) ?: return@forEach
@@ -229,17 +242,17 @@ object LayoutCodec
 		val fill = e.fill?.takeIf { e.type == ElementType.STICK && validFill(it) }?.let { Fill(it.xFrom, it.xTo, sanitizeAnchor(it.yFrom)) }
 		val placed = fill == null
 		if(placed && (!validAnchor(e.x) || !validAnchor(e.y) || !validSize(e)))
-			return default.copy(visible = e.visible)
+			return default.copy(visible = e.visible, opacity = opacity(e.opacity))
 		val stick = if(e.type == ElementType.STICK)
 			StickConfig(
 				mode = e.stick?.mode ?: StickMode.FLOATING,
-				radiusDp = (e.stick?.radiusDp ?: StickConfig.DEFAULT_RADIUS_DP)
+				radiusDp = (e.stick?.radiusDp?.takeIf { it.isFinite() } ?: StickConfig.DEFAULT_RADIUS_DP)
 					.coerceIn(StickConfig.MIN_RADIUS_DP, StickConfig.MAX_RADIUS_DP))
 		else
 			null
 		// A fixed stick needs a place of its own, not a zone
 		if(stick?.mode == StickMode.FIXED && !placed)
-			return default.copy(visible = e.visible)
+			return default.copy(visible = e.visible, opacity = opacity(e.opacity))
 		return ControlElement(
 			id = default.id,
 			type = default.type,
@@ -296,7 +309,7 @@ object LayoutCodec
 			.take(MAX_CUSTOM_ELEMENTS)
 		return ControlLayout(
 			id = layout.id,
-			name = layout.name.trim().take(MAX_NAME_LENGTH),
+			name = layout.name.trim().take(MAX_NAME_LENGTH).trim(),
 			opacity = opacity(layout.opacity),
 			scale = if(layout.scale.isFinite()) layout.scale.coerceIn(ControlLayout.MIN_SCALE, ControlLayout.MAX_SCALE) else 1f,
 			elements = builtins + customs)

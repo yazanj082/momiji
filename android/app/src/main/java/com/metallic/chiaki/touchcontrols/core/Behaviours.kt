@@ -76,8 +76,8 @@ class ButtonBehaviour internal constructor(resolved: ResolvedElement, host: Beha
 		pointers.add(pointerId)
 		if(!wasPressed)
 		{
-			host.haptic(false)
 			changed()
+			host.haptic(false)
 		}
 	}
 
@@ -145,8 +145,8 @@ class FaceBehaviour internal constructor(resolved: ResolvedElement, host: Behavi
 		set.add(pointerId)
 		if(!was)
 		{
-			host.haptic(false)
 			changed()
+			host.haptic(false)
 		}
 	}
 
@@ -305,10 +305,10 @@ class DPadBehaviour internal constructor(resolved: ResolvedElement, host: Behavi
 	{
 		if(newDirection == direction)
 			return
-		if(newDirection != null)
-			host.haptic(false)
 		direction = newDirection
 		changed()
+		if(newDirection != null)
+			host.haptic(false)
 	}
 
 	override fun position(x: Float, y: Float)
@@ -343,6 +343,18 @@ class StickBehaviour internal constructor(resolved: ResolvedElement, host: Behav
 		private set
 	var stateY = 0f
 		private set
+
+	/** A fixed stick reacts on its round base only, a floating one in its whole zone */
+	internal fun hitBy(x: Float, y: Float): Boolean
+	{
+		val r = resolved.rect
+		if(!r.contains(x, y))
+			return false
+		if(mode == StickMode.FLOATING)
+			return true
+		val baseRadius = resolved.stickRadius + resolved.handleRadius
+		return r.centerDistanceSq(x, y) <= baseRadius * baseRadius
+	}
 
 	private fun idleCenter(): Pair<Float, Float>? =
 		if(mode == StickMode.FIXED) resolved.rect.centerX to resolved.rect.centerY else null
@@ -492,7 +504,6 @@ class TouchpadBehaviour internal constructor(resolved: ResolvedElement, host: Be
 	override fun down(pointerId: Int, x: Float, y: Float)
 	{
 		val slotId = startTouch(touchX(x), touchY(y)) ?: return // a third finger: ignored
-		host.haptic(false)
 		val touch = Touch(slotId, x, y)
 		touches[pointerId] = touch
 		if(holdOwner == null)
@@ -500,11 +511,12 @@ class TouchpadBehaviour internal constructor(resolved: ResolvedElement, host: Be
 				touch.holdTimer = null
 				if(touches[pointerId] !== touch || !touch.moveInsignificant || holdOwner != null)
 					return@schedule
-				host.haptic(true)
 				holdOwner = touch
 				changed()
+				host.haptic(true)
 			}
 		changed()
+		host.haptic(false)
 	}
 
 	override fun move(pointerId: Int, x: Float, y: Float)
@@ -567,7 +579,11 @@ class TouchpadBehaviour internal constructor(resolved: ResolvedElement, host: Be
 		shortPressing = listOf()
 		holdOwner = null
 		for(i in 0 until SLOTS)
+		{
 			slotIds[i] = -1
+			slotX[i] = 0
+			slotY[i] = 0
+		}
 		changed()
 	}
 }
@@ -591,11 +607,16 @@ class CustomBehaviour internal constructor(resolved: ResolvedElement, host: Beha
 
 	private fun scheduleTurbo()
 	{
-		turboTimer = host.scheduler.schedule(halfPeriodMs) {
+		var timer: Cancellable? = null
+		timer = host.scheduler.schedule(halfPeriodMs) {
+			// Stopped meanwhile
+			if(turboTimer !== timer || pointers.isEmpty())
+				return@schedule
+			// Only what is sent changes: the button stays drawn pressed while held
 			turboOn = !turboOn
-			changed()
 			scheduleTurbo()
 		}
+		turboTimer = timer
 	}
 
 	private fun stopTurbo()
@@ -611,7 +632,6 @@ class CustomBehaviour internal constructor(resolved: ResolvedElement, host: Beha
 		pointers.add(pointerId)
 		if(wasPressed)
 			return
-		host.haptic(false)
 		when(config.mode)
 		{
 			CustomMode.HOLD -> {}
@@ -622,15 +642,23 @@ class CustomBehaviour internal constructor(resolved: ResolvedElement, host: Beha
 			}
 		}
 		changed()
+		host.haptic(false)
 	}
 
 	override fun up(pointerId: Int, x: Float, y: Float, cancelled: Boolean)
 	{
 		if(!pointers.remove(pointerId) || pointers.isNotEmpty())
 			return
-		if(config.mode == CustomMode.TURBO)
-			stopTurbo()
-		changed()
+		when(config.mode)
+		{
+			CustomMode.HOLD -> changed()
+			// Stays as it is until the next press
+			CustomMode.TOGGLE -> {}
+			CustomMode.TURBO -> {
+				stopTurbo()
+				changed()
+			}
+		}
 	}
 
 	override fun contribute(c: Contribution)

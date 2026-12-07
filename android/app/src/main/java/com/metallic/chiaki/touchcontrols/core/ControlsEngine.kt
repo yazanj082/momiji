@@ -91,6 +91,7 @@ class ControlsEngine(private val scheduler0: Scheduler, private val listener: Co
 	{
 		resetAll()
 		dirty.clear()
+		generation++
 		behaviours = resolved.filter { it.element.visible && !it.rect.isEmpty }.mapNotNull { r ->
 			when(r.type)
 			{
@@ -133,24 +134,44 @@ class ControlsEngine(private val scheduler0: Scheduler, private val listener: Co
 		reversed.firstOrNull { it is FaceBehaviour && it.resolved.rect.contains(x, y) && it.buttonAt(x, y) != null }?.let { return it }
 		reversed.firstOrNull { it is DPadBehaviour && it.resolved.rect.contains(x, y) }?.let { return it }
 		reversed.firstOrNull { it is TouchpadBehaviour && it.resolved.rect.contains(x, y) }?.let { return it }
-		reversed.firstOrNull { it is StickBehaviour && it.resolved.rect.contains(x, y) }?.let { return it }
+		reversed.firstOrNull { it is StickBehaviour && it.hitBy(x, y) }?.let { return it }
 		return null
 	}
 
-	fun pointerDown(pointerId: Int, x: Float, y: Float, timeMs: Long)
+	/**
+	 * @param first the first finger of a new gesture (ACTION_DOWN): any finger still held is one
+	 * whose lift never arrived
+	 */
+	fun pointerDown(pointerId: Int, x: Float, y: Float, timeMs: Long, first: Boolean = false)
 	{
-		// A finger whose lift never arrived
-		owners.remove(pointerId)?.up(pointerId, x, y, true)
-		background.up(pointerId, timeMs, cancelled = true)
+		if(first)
+			releasePointers()
+		else
+		{
+			owners.remove(pointerId)?.up(pointerId, x, y, true)
+			background.up(pointerId, timeMs, cancelled = true)
+		}
 		val target = hit(x, y)
+		var doubleTap = false
 		if(target != null)
 		{
 			owners[pointerId] = target
 			target.down(pointerId, x, y)
 		}
-		else if(background.down(pointerId, x, y, timeMs))
-			listener.onBackgroundDoubleTap()
+		else
+			doubleTap = background.down(pointerId, x, y, timeMs)
 		emit()
+		if(doubleTap)
+			listener.onBackgroundDoubleTap()
+	}
+
+	/** Lifts all fingers as cancelled, without touching toggles and timers */
+	private fun releasePointers()
+	{
+		val held = owners.entries.toList()
+		owners.clear()
+		held.forEach { (id, owner) -> owner.up(id, 0f, 0f, true) }
+		background.cancelTaps()
 	}
 
 	data class Pointer(val id: Int, val x: Float, val y: Float)
@@ -178,16 +199,10 @@ class ControlsEngine(private val scheduler0: Scheduler, private val listener: Co
 		emit()
 	}
 
-	/** Every finger lifted at once, e.g. when the system takes the touches away */
-	fun cancelPointers()
-	{
-		owners.entries.toList().forEach { (id, owner) -> owner.up(id, 0f, 0f, true) }
-		owners.clear()
-		background.cancelTaps()
-		emit()
-	}
-
-	/** Lets go of everything: fingers, toggles, repeating buttons, the touchpad's timers */
+	/**
+	 * Lets go of everything: fingers, toggles, repeating buttons, the touchpad's timers. For when the
+	 * input is lost (the system took the touches away, the stream was left or paused, the menu opened).
+	 */
 	fun resetAll()
 	{
 		owners.clear()
@@ -196,13 +211,24 @@ class ControlsEngine(private val scheduler0: Scheduler, private val listener: Co
 		emit()
 	}
 
+	/** Changes with every layout, so notifications for a replaced layout stop */
+	private var generation = 0
+
 	private fun emit()
 	{
 		if(dirty.isNotEmpty())
 		{
 			val changed = dirty.toList()
 			dirty.clear()
-			changed.forEach { listener.onElementChanged(it) }
+			val gen = generation
+			for(b in changed)
+			{
+				if(gen != generation)
+					return
+				listener.onElementChanged(b)
+			}
+			if(gen != generation)
+				return
 		}
 		val s = computeSnapshot()
 		if(s != lastSnapshot)
