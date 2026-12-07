@@ -1,0 +1,1 @@
+Registration: if the browser shows no leaf button after signing in with Sony (some Samsung phones open the page as a normal tab), the new "Sign in inside Momiji" button signs in within the app and fills in your Account ID by itself. The same option is in Play away from home.
