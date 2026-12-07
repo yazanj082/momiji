@@ -107,6 +107,9 @@
     <string name="psn_sign_in_done">تم ملء مُعرّف الحساب</string>
     <string name="action_try_again">إعادة المحاولة</string>
     <string name="action_psn_sign_in_finish">الإنهاء في Momiji</string>
+    <string name="action_psn_sign_in_in_app">لا يظهر زر الورقة؟ سجّل الدخول داخل Momiji</string>
+    <string name="internet_play_sign_in_in_app">تسجيل الدخول داخل Momiji</string>
+    <string name="internet_play_sign_in_in_app_summary">إذا لم يظهر زر الورقة في المتصفح بعد تسجيل الدخول</string>
     <string name="psn_sign_in_not_finished">سجّل الدخول أولًا، ثم اضغط زر الورقة في الصفحة التي يظهر فيها «redirect».</string>
     <string name="psn_sign_in_signing_in">جارٍ تسجيل الدخول…</string>
     <string name="psn_sign_in_failed_internet_play">تعذّر تسجيل الدخول</string>

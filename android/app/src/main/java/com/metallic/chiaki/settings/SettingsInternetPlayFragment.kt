@@ -82,6 +82,14 @@ class SettingsInternetPlayFragment: PreferenceFragmentCompat(), TitleFragment
 				setIcon(R.drawable.ic_login)
 				setOnPreferenceClickListener { signIn(); true }
 			})
+			// Some browsers open the page as a normal tab, without the leaf button
+			if(PsnSignIn.browserAvailable(context))
+				accountCategory.addPreference(Preference(context).apply {
+					title = getString(R.string.internet_play_sign_in_in_app)
+					summary = getString(R.string.internet_play_sign_in_in_app_summary)
+					setIcon(R.drawable.ic_web)
+					setOnPreferenceClickListener { signInInApp(); true }
+				})
 		}
 
 		val aboutCategory = PreferenceCategory(context).apply {
@@ -112,8 +120,15 @@ class SettingsInternetPlayFragment: PreferenceFragmentCompat(), TitleFragment
 			Toast.makeText(activity, R.string.psn_sign_in_reminder, Toast.LENGTH_LONG).show()
 		}
 		else
-			startActivityForResult(Intent(activity, PsnSignInActivity::class.java)
-				.putExtra(PsnSignInActivity.EXTRA_PURPOSE, PsnAuth.Purpose.INTERNET_PLAY.name), REQUEST_SIGN_IN)
+			signInInApp()
+	}
+
+	/** Sony's page in a WebView in the app, which reads the redirect by itself */
+	private fun signInInApp()
+	{
+		val activity = activity ?: return
+		startActivityForResult(Intent(activity, PsnSignInActivity::class.java)
+			.putExtra(PsnSignInActivity.EXTRA_PURPOSE, PsnAuth.Purpose.INTERNET_PLAY.name), REQUEST_SIGN_IN)
 	}
 
 	@Deprecated("Deprecated in Java")

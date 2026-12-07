@@ -89,6 +89,8 @@ class RegistActivity: AppCompatActivity(), RevealActivity
 		binding.registButton.setOnClickListener { doRegist() }
 		binding.psnSignInButton.setOnClickListener { signInForAccountId() }
 		binding.psnSignInGuideLayout.isVisible = PsnSignIn.browserAvailable(this)
+		binding.psnSignInInAppButton.isVisible = PsnSignIn.browserAvailable(this)
+		binding.psnSignInInAppButton.setOnClickListener { signInInApp() }
 
 		binding.ps4VersionRadioGroup.check(when(viewModel.ps4Version.value ?: RegistViewModel.ConsoleVersion.PS5) {
 			RegistViewModel.ConsoleVersion.PS5 -> R.id.ps5RadioButton
@@ -124,12 +126,15 @@ class RegistActivity: AppCompatActivity(), RevealActivity
 	{
 		if(!PsnSignIn.browserAvailable(this))
 		{
-			startActivityForResult(Intent(this, PsnSignInActivity::class.java), REQUEST_PSN_SIGN_IN)
+			signInInApp()
 			return
 		}
 		PsnSignIn.openInBrowser(this, PsnAuth.Purpose.REGISTRATION)
 		Toast.makeText(this, R.string.psn_sign_in_reminder, Toast.LENGTH_LONG).show()
 	}
+
+	/** Sony's page in a WebView here, which reads the redirect by itself: no leaf button needed */
+	private fun signInInApp() = startActivityForResult(Intent(this, PsnSignInActivity::class.java), REQUEST_PSN_SIGN_IN)
 
 	override fun onNewIntent(intent: Intent)
 	{

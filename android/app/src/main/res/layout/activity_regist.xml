@@ -212,6 +212,15 @@
                         android:text="@string/action_psn_sign_in"
                         app:icon="@drawable/ic_psn_id" />
 
+                    <!-- Some browsers (Samsung Internet on some phones) open the page as a normal tab,
+                         without the leaf button; signing in inside the app reads the page by itself -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/psnSignInInAppButton"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/action_psn_sign_in_in_app" />
+
                     <TextView
                         android:id="@+id/psnSignInInfoTextView"
                         android:layout_width="match_parent"
