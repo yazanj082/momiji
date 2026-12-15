@@ -117,6 +117,11 @@ class Preferences(context: Context)
 		get() = sharedPreferences.getBoolean(rumbleEnabledKey, true)
 		set(value) { sharedPreferences.edit().putBoolean(rumbleEnabledKey, value).apply() }
 
+	val rumbleDeviceFallbackKey get() = "preferences_rumble_device_fallback"
+	var rumbleDeviceFallback
+		get() = sharedPreferences.getBoolean(rumbleDeviceFallbackKey, false)
+		set(value) { sharedPreferences.edit().putBoolean(rumbleDeviceFallbackKey, value).apply() }
+
 	val dualSenseEnabledKey get() = resources.getString(R.string.preferences_dualsense_enabled_key)
 	var dualSenseEnabled
 		get() = sharedPreferences.getBoolean(dualSenseEnabledKey, true)

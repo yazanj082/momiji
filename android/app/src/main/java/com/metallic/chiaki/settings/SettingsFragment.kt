@@ -41,6 +41,7 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 	{
 		preferences.logVerboseKey -> preferences.logVerbose
 		preferences.rumbleEnabledKey -> preferences.rumbleEnabled
+		preferences.rumbleDeviceFallbackKey -> preferences.rumbleDeviceFallback
 		preferences.motionEnabledKey -> preferences.motionEnabled
 		preferences.dualSenseEnabledKey -> preferences.dualSenseEnabled
 		preferences.homeScreenKey -> preferences.homeScreen
@@ -59,6 +60,7 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		{
 			preferences.logVerboseKey -> preferences.logVerbose = value
 			preferences.rumbleEnabledKey -> preferences.rumbleEnabled = value
+			preferences.rumbleDeviceFallbackKey -> preferences.rumbleDeviceFallback = value
 			preferences.motionEnabledKey -> preferences.motionEnabled = value
 			preferences.dualSenseEnabledKey -> preferences.dualSenseEnabled = value
 			preferences.homeScreenKey -> preferences.homeScreen = value

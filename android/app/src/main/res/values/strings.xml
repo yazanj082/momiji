@@ -299,6 +299,8 @@
     <string name="key_dpad_right">D-pad right</string>
     <string name="preferences_rumble_enabled_title">Rumble</string>
     <string name="preferences_rumble_enabled_summary">Vibrate the connected controller (falls back to the phone when no controller is used)</string>
+    <string name="preferences_rumble_device_fallback_title">Rumble on This Device</string>
+    <string name="preferences_rumble_device_fallback_summary">When the controller can\'t vibrate, use this device\'s own motor instead. For handhelds like the Retroid Pocket, whose built-in controller has no motor Android can use</string>
     <string name="preferences_test_rumble_title">Test Controller Vibration</string>
     <string name="preferences_test_rumble_summary">Vibrate connected controllers and show whether this phone supports their vibration</string>
     <string name="test_rumble_no_controllers">No game controller is connected.</string>
@@ -308,7 +310,7 @@
         <item quantity="other">%d vibration motors</item>
     </plurals>
     <string name="test_rumble_unsupported_note">Controllers without vibration motors exposed by Android cannot vibrate in any app on this phone. This depends on the phone\'s system software and the controller\'s firmware.</string>
-    <string name="rumble_controller_cannot_vibrate">The console sent vibration, but this phone does not expose vibration for %1$s</string>
+    <string name="rumble_controller_cannot_vibrate">The console sent vibration, but this phone does not expose vibration for %1$s. Turn on Rumble on This Device in Settings to use this device\'s own motor.</string>
     <string name="preferences_motion_enabled_title">Motion</string>
     <string name="preferences_motion_enabled_summary">Use the controller\'s motion sensors (DualSense, DualShock 4), or else the device\'s, for controller motion</string>
     <string name="preferences_home_screen_title">Start with the Device</string>
