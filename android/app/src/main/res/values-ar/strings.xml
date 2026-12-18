@@ -282,6 +282,8 @@
     <string name="key_dpad_right">اتجاه يمين</string>
     <string name="preferences_rumble_enabled_title">الاهتزاز</string>
     <string name="preferences_rumble_enabled_summary">اهتزاز وحدة التحكم المتصلة (أو الهاتف عند عدم استخدام وحدة تحكم)</string>
+    <string name="preferences_rumble_device_fallback_title">الاهتزاز على هذا الجهاز</string>
+    <string name="preferences_rumble_device_fallback_summary">عندما لا تستطيع وحدة التحكم الاهتزاز، استخدم محرّك الاهتزاز في هذا الجهاز بدلًا منها. مفيد للأجهزة المحمولة مثل Retroid Pocket التي لا يستطيع Android تشغيل اهتزاز وحدة التحكم المدمجة فيها</string>
     <string name="preferences_test_rumble_title">اختبار اهتزاز وحدة التحكم</string>
     <string name="preferences_test_rumble_summary">يهزّ وحدات التحكم المتصلة ويبيّن إن كان هذا الهاتف يدعم اهتزازها</string>
     <string name="test_rumble_no_controllers">لا توجد وحدة تحكم ألعاب متصلة.</string>
@@ -295,7 +297,7 @@
         <item quantity="other">%d محرك اهتزاز</item>
     </plurals>
     <string name="test_rumble_unsupported_note">لا تستطيع وحدات التحكم التي لا يتيح Android محركات اهتزازها أن تهتز في أي تطبيق على هذا الهاتف. ويعتمد ذلك على برنامج نظام الهاتف وعلى البرنامج الثابت لوحدة التحكم.</string>
-    <string name="rumble_controller_cannot_vibrate">أرسل جهاز الألعاب اهتزازًا، لكن هذا الهاتف لا يتيح الاهتزاز لـ%1$s</string>
+    <string name="rumble_controller_cannot_vibrate">أرسل جهاز الألعاب اهتزازًا، لكن هذا الهاتف لا يتيح الاهتزاز لـ%1$s. فعّل «الاهتزاز على هذا الجهاز» في الإعدادات لاستخدام محرّك الاهتزاز في الجهاز نفسه.</string>
     <string name="preferences_motion_enabled_title">الحركة</string>
     <string name="preferences_motion_enabled_summary">استخدام مستشعرات الحركة في وحدة التحكم (DualSense وDualShock 4)، أو مستشعرات الجهاز إن لم تتوفر، لحركة وحدة التحكم</string>
     <string name="preferences_home_screen_title">البدء مع الجهاز</string>
