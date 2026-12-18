@@ -48,6 +48,14 @@
             app:icon="@drawable/ic_rumble" />
 
         <SwitchPreference
+            app:key="preferences_rumble_device_fallback"
+            app:title="@string/preferences_rumble_device_fallback_title"
+            app:summary="@string/preferences_rumble_device_fallback_summary"
+            app:dependency="@string/preferences_rumble_enabled_key"
+            app:defaultValue="false"
+            app:icon="@drawable/ic_rumble" />
+
+        <SwitchPreference
             app:key="@string/preferences_dualsense_enabled_key"
             app:title="@string/preferences_dualsense_enabled_title"
             app:summary="@string/preferences_dualsense_enabled_summary"

@@ -21,9 +21,10 @@ import java.util.Locale
 
 /**
  * Plays the console's rumble on the controller that is being used.
- * Falls back to the phone's vibration motor only when no physical controller is in use.
+ * Falls back to the phone's vibration motor when no physical controller is in use, or when the
+ * controller can't vibrate and the device fallback is on.
  */
-class ControllerRumble(private val context: Context)
+class ControllerRumble(private val context: Context, private val deviceFallback: Boolean = false)
 {
 	companion object
 	{
@@ -79,13 +80,16 @@ class ControllerRumble(private val context: Context)
 		if(controller != null || anyControllerConnected())
 		{
 			val target = controller?.takeIf { hasVibrator(it) } ?: findControllerWithVibrator()
-			if(target == null)
+			if(target != null)
+			{
+				request(Vibration(target.id, quantizedLeft, quantizedRight))
+				return Result.CONTROLLER
+			}
+			if(!deviceFallback)
 			{
 				request(null)
 				return Result.CONTROLLER_CANNOT_VIBRATE
 			}
-			request(Vibration(target.id, quantizedLeft, quantizedRight))
-			return Result.CONTROLLER
 		}
 		request(Vibration(PHONE_DEVICE_ID, quantizedLeft, quantizedRight))
 		return Result.PHONE

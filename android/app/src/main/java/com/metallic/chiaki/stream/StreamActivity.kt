@@ -197,7 +197,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 		if(Preferences(this).rumbleEnabled)
 		{
-			val rumble = ControllerRumble(this)
+			val rumble = ControllerRumble(this, Preferences(this).rumbleDeviceFallback)
 			this.rumble = rumble
 			var cannotVibrateShown = false
 			viewModel.session.rumbleState.observe(this, Observer {
