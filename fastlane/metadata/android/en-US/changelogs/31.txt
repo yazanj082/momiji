@@ -1,0 +1,2 @@
+On-screen controls: buttons no longer get stuck when a touch is interrupted, and two fingers on the touchpad are tracked separately.
+New "Rumble on This Device" setting (off by default): for handhelds like the Retroid Pocket whose built-in controller can't vibrate, rumble uses the device's own motor. Thanks to Jason Draper.
