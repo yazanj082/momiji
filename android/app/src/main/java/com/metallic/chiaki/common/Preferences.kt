@@ -205,6 +205,11 @@ class Preferences(context: Context)
 		set(value) { sharedPreferences.edit().putInt(sharpnessIntensityKey, (value * 100f).toInt()).apply() }
 
 
+	private fun loginPinKey(registKey: ByteArray) = "login_pin_" + registKey.joinToString("") { "%02x".format(it) }
+	fun loginPin(registKey: ByteArray): String? = sharedPreferences.getString(loginPinKey(registKey), null)
+	fun setLoginPin(registKey: ByteArray, pin: String?) =
+		sharedPreferences.edit().apply { if(pin == null) remove(loginPinKey(registKey)) else putString(loginPinKey(registKey), pin) }.apply()
+
 	val resolutionKey get() = resources.getString(R.string.preferences_resolution_key)
 	var resolution
 		get() = sharedPreferences.getString(resolutionKey, resolutionDefault.value)?.let { value ->

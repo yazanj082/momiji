@@ -10,6 +10,7 @@ import com.metallic.chiaki.session.StreamSession
 import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.lib.*
 import com.metallic.chiaki.session.StreamInput
+import com.metallic.chiaki.session.StreamStateLoginPinRequest
 
 class StreamViewModel(val application: Application, val connectInfo: ConnectInfo): ViewModel()
 {
@@ -18,6 +19,8 @@ class StreamViewModel(val application: Application, val connectInfo: ConnectInfo
 
 	val input = StreamInput(application, preferences)
 	val session = StreamSession(connectInfo, logManager, preferences.logVerbose, input)
+
+	var savedLoginPinSent: StreamStateLoginPinRequest? = null
 
 	private var controllerConnected = false
 	// Turned on explicitly while a controller is connected, only for this stream

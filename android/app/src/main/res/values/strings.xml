@@ -46,6 +46,7 @@
     </string-array>
     <string name="stream_menu_hint">Press L1 + R1 + Options + Create together to open the menu</string>
     <string name="action_login_pin_connect">Connect</string>
+    <string name="login_pin_remember">Remember PIN on this device</string>
     <string name="action_settings">Settings</string>
     <string name="action_discover">Search for consoles automatically</string>
     <string name="action_discover_short">Search my network</string>
