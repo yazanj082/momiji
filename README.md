@@ -8,7 +8,8 @@ Momiji streams games from your PS5 or PS4 to Android phones, tablets, TV boxes a
 - **Easy registration**: sign in with Sony in your browser, and Momiji fills in your Account ID. Passkeys work too.
 - **Play away from home**: sign in with Sony in Settings → Play away from home, and your consoles connect through PlayStation Network when they aren't on your network.
 - **One tap**: play a console from shortcuts on the app's icon or the home screen, a Quick Settings tile, a widget, or a row on the Android TV home screen.
-- **Controllers**: DualSense, DualShock 4, Xbox and other gamepads, with rumble. Button mapping, stick dead zone and a test for each controller, and its battery level in the stream menu. On-screen controls are hidden while a controller is connected.
+- **Controllers**: DualSense, DualShock 4, Xbox and other gamepads, with rumble. Button mapping, stick dead zone and a test for each controller, and its battery level in the stream menu.
+- **On-screen controls**: play by touch, and make the layout your own: move, resize, fade or hide each control, add buttons that press several at once, stay pressed or repeat (turbo), and switch between saved layouts while playing. They are hidden while a controller is connected.
 - **DualSense**: touch haptics on the controller's own actuators over USB, gyro and touchpad, plus adaptive triggers where Android gives access to the controller, and the light bar on Android 12 and later.
 - **Picture**: up to 1080p at 60 fps, H.264 or HEVC, up to 100 Mbps. Quality presets (Smooth, Balanced, Sharp), also for each console and for playing away from home, and an optional debanding filter for smooth gradients.
 - **Super resolution**: an optional upscaler sharpens the stream on screens with more pixels than it, such as a 720p stream on a 1080p phone, or a 4K TV.

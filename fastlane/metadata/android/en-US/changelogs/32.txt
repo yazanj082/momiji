@@ -1,0 +1,3 @@
+Your own on-screen controls: move, resize, fade or hide each control, and add buttons that press several at once, stay pressed or repeat (turbo). Save several layouts and switch while playing, with the pencil in the stream's overlay or in Settings. The default controls stay the same.
+New option to remember a console's login PIN. Thanks to Jason Draper.
+Fixed: the stream crashed when it opened on Android 7.
