@@ -58,6 +58,7 @@ import com.metallic.chiaki.settings.SettingsActivity
 import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.rxkotlin.addTo
 import java.util.Locale
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 private sealed class DialogContents
@@ -80,6 +81,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		private const val STATS_INTERVAL_MS = 1000L
 		private const val STREAM_CHECK_INTERVAL_MS = 10_000L
 		private const val BATTERY_CHECK_INTERVAL_MS = 60_000L
+		private const val BATTERY_CHECK_CHANGED_MS = 1_000L
 		// Battery level in percent at which a controller's battery is reported as low, once,
 		// so that it never interrupts a game more than that
 		private const val BATTERY_WARNING_LEVEL = 10
@@ -363,6 +365,9 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			viewModel.input.onInputDevicesChanged()
 			viewModel.session.onInputDevicesChanged()
 			viewModel.setControllerConnected(isControllerConnected())
+			// Another controller, or none. A controller comes with several changes in a row.
+			if(started)
+				checkBatteryIn(BATTERY_CHECK_CHANGED_MS)
 			if(hasWindowFocus())
 				updatePointerCapture()
 		}
@@ -1099,7 +1104,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		// The dialog takes the input from here on, so the console must not see the combo held forever
 		releaseAllInput()
 		val statsVisible = binding.statsTextView.isVisible
-		val title = controllerBattery()?.let { (percent, charging) ->
+		val title = controllerBattery?.let { (percent, charging) ->
 			getString(if(charging) R.string.stream_menu_title_battery_charging else R.string.stream_menu_title_battery, percent)
 		} ?: getString(R.string.stream_menu_title)
 		// Super resolution can be turned off and on to compare, when this stream uses it
@@ -1162,11 +1167,11 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	 * Battery level in percent of the controller in use and whether it's charging, where Android
 	 * knows it (Android 12+)
 	 */
-	private fun controllerBattery(): Pair<Int, Boolean>?
+	private fun readControllerBattery(lastControllerDeviceId: Int?): Pair<Int, Boolean>?
 	{
 		if(Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
 			return null
-		val device = viewModel.input.lastControllerDeviceId?.let { InputDevice.getDevice(it) }
+		val device = lastControllerDeviceId?.let { InputDevice.getDevice(it) }
 			?: ControllerProfiles.connectedControllers().firstOrNull()
 			?: return null
 		val battery = device.batteryState
@@ -1178,23 +1183,42 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		return Pair((battery.capacity * 100).roundToInt(), charging)
 	}
 
+	/** As of the last check */
+	private var controllerBattery: Pair<Int, Boolean>? = null
 	private var batteryWarned = false
 
 	private val checkBatteryRunnable = object: Runnable
 	{
 		override fun run()
 		{
-			controllerBattery()?.let { (percent, charging) ->
-				if(charging)
-					batteryWarned = false
-				else if(percent <= BATTERY_WARNING_LEVEL && !batteryWarned)
-				{
-					batteryWarned = true
-					showHint(getString(R.string.controller_battery_low, percent), HINT_SHORT_MS)
-				}
+			val lastControllerDeviceId = viewModel.input.lastControllerDeviceId
+			// Android asks the controller itself, which froze the stream for seconds on some devices
+			thread(name = "Controller battery") {
+				val battery = readControllerBattery(lastControllerDeviceId)
+				statsHandler.post { if(started) controllerBatteryRead(battery) }
 			}
-			statsHandler.postDelayed(this, BATTERY_CHECK_INTERVAL_MS)
 		}
+	}
+
+	private fun controllerBatteryRead(battery: Pair<Int, Boolean>?)
+	{
+		controllerBattery = battery
+		battery?.let { (percent, charging) ->
+			if(charging)
+				batteryWarned = false
+			else if(percent <= BATTERY_WARNING_LEVEL && !batteryWarned)
+			{
+				batteryWarned = true
+				showHint(getString(R.string.controller_battery_low, percent), HINT_SHORT_MS)
+			}
+		}
+		checkBatteryIn(BATTERY_CHECK_INTERVAL_MS)
+	}
+
+	private fun checkBatteryIn(delayMs: Long)
+	{
+		statsHandler.removeCallbacks(checkBatteryRunnable)
+		statsHandler.postDelayed(checkBatteryRunnable, delayMs)
 	}
 
 	private fun isControllerConnected() = InputDevice.getDeviceIds().any { id ->

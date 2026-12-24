@@ -3,6 +3,8 @@ package com.metallic.chiaki.session
 import android.content.Context
 import android.hardware.*
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleObserver
@@ -167,34 +169,48 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	private var controllerSensorManager: SensorManager? = null
 	private val controllerAccel = floatArrayOf(0.0f, 1.0f, 0.0f)
 
-	private val controllerSensorEventListener = object: SensorEventListener {
+	// One listener for each sensor: Android's own thread goes through a listener's sensors without
+	// a lock, and crashed the app when another one was added to it meanwhile
+	private val controllerAccelListener = object: SensorEventListener {
 		override fun onSensorChanged(event: SensorEvent)
 		{
-			when(event.sensor.type)
-			{
-				Sensor.TYPE_ACCELEROMETER ->
-					if(!motionPaused)
-						for(i in 0 until 3)
-							controllerAccel[i] = event.values[i] / SensorManager.GRAVITY_EARTH
-				// The gyroscope drives the updates, with the latest acceleration
-				Sensor.TYPE_GYROSCOPE -> synchronized(sendLock) {
-					// Goes on while paused, as the turn is worked out from the time between these
-					val speed = if(motionPaused) 0f else 1f
-					controllerMotionCallback?.invoke(event.values[0] * speed, event.values[1] * speed, event.values[2] * speed,
-						controllerAccel[0], controllerAccel[1], controllerAccel[2], (event.timestamp / 1000).toInt())
-					sendControllerState()
-				}
-			}
+			if(!motionPaused)
+				for(i in 0 until 3)
+					controllerAccel[i] = event.values[i] / SensorManager.GRAVITY_EARTH
+		}
+
+		override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+	}
+
+	private val controllerGyroListener = object: SensorEventListener {
+		// The gyroscope drives the updates, with the latest acceleration
+		override fun onSensorChanged(event: SensorEvent) = synchronized(sendLock) {
+			// Goes on while paused, as the turn is worked out from the time between these
+			val speed = if(motionPaused) 0f else 1f
+			controllerMotionCallback?.invoke(event.values[0] * speed, event.values[1] * speed, event.values[2] * speed,
+				controllerAccel[0], controllerAccel[1], controllerAccel[2], (event.timestamp / 1000).toInt())
+			sendControllerState()
+			Unit
 		}
 
 		override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
 	}
 
 	private var motionActive = false
+	private val motionHandler = Handler(Looper.getMainLooper())
+	private val startMotionRunnable = Runnable { startMotion() }
+
+	/** Starts the motion sensors (again), once the input devices have settled: see [listenToController] */
+	private fun startMotionSoon()
+	{
+		motionActive = true
+		motionHandler.removeCallbacks(startMotionRunnable)
+		motionHandler.postDelayed(startMotionRunnable, MOTION_START_DELAY_MS)
+	}
 
 	private fun startMotion()
 	{
-		motionActive = true
+		stopSensors()
 		if(startControllerMotion())
 			return
 		val samplingPeriodUs = 4000
@@ -211,9 +227,16 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	private fun stopMotion()
 	{
 		motionActive = false
+		motionHandler.removeCallbacks(startMotionRunnable)
+		stopSensors()
+	}
+
+	private fun stopSensors()
+	{
 		val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
 		sensorManager.unregisterListener(sensorEventListener)
-		controllerSensorManager?.unregisterListener(controllerSensorEventListener)
+		controllerSensorManager?.unregisterListener(controllerGyroListener)
+		controllerSensorManager?.unregisterListener(controllerAccelListener)
 		controllerSensorManager = null
 	}
 
@@ -233,12 +256,27 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			val sensorManager = device.sensorManager
 			val gyro = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: continue
 			val accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: continue
-			sensorManager.registerListener(controllerSensorEventListener, gyro, SensorManager.SENSOR_DELAY_FASTEST)
-			sensorManager.registerListener(controllerSensorEventListener, accel, SensorManager.SENSOR_DELAY_FASTEST)
+			listenToController(device.id, sensorManager, controllerGyroListener, gyro)
+			listenToController(device.id, sensorManager, controllerAccelListener, accel)
 			controllerSensorManager = sensorManager
 			return true
 		}
 		return false
+	}
+
+	/**
+	 * Registering a controller's sensor can freeze the app for good. Android takes its sensor lock and
+	 * then its device lock here, but the other way around when it hears that an input device changed.
+	 * While one sensor is being registered, which takes a while, such a change waits for the sensor
+	 * lock, holding the device lock already, and registering the next sensor right after ran into it.
+	 *
+	 * Looking up the device only needs the device lock, so it lets a waiting change finish first.
+	 * Starting a moment after the last change ([startMotionSoon]) keeps new ones from coming in between.
+	 */
+	private fun listenToController(deviceId: Int, sensorManager: SensorManager, listener: SensorEventListener, sensor: Sensor)
+	{
+		InputDevice.getDevice(deviceId)
+		sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST)
 	}
 
 	/**
@@ -248,15 +286,13 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	{
 		// A controller's id can belong to another controller after reconnecting
 		inputProfiles.clear()
-		if(!motionActive)
-			return
-		stopMotion()
-		startMotion()
+		if(motionActive)
+			startMotionSoon()
 	}
 
 	private val motionLifecycleObserver = object: LifecycleObserver {
 		@OnLifecycleEvent(Lifecycle.Event.ON_RESUME)
-		fun onResume() = startMotion()
+		fun onResume() = startMotionSoon()
 
 		@OnLifecycleEvent(Lifecycle.Event.ON_PAUSE)
 		fun onPause() = stopMotion()
@@ -587,6 +623,9 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	companion object
 	{
 		private const val VENDOR_ID_SONY = 0x054c
+
+		/** Opening the stream turns the screen, which Android reports as a change of the input devices */
+		private const val MOTION_START_DELAY_MS = 500L
 
 		private val MENU_COMBO = ControllerState.BUTTON_L1 or ControllerState.BUTTON_R1 or
 				ControllerState.BUTTON_OPTIONS or ControllerState.BUTTON_SHARE

@@ -59,8 +59,18 @@ object ConsoleShortcuts
 			preferences.getBoolean(KEY_LAST_PS5, true))
 	}
 
-	/** Moves the console to the top of the shortcuts, and into the tile and the widget */
+	/**
+	 * Moves the console to the top of the shortcuts, and into the tile and the widget. The stream is
+	 * about to open, and the launcher's side of this froze the app on a slow TV box, so it's done on
+	 * a background thread.
+	 */
 	fun played(context: Context, console: Console)
+	{
+		val appContext = context.applicationContext
+		Schedulers.io().scheduleDirect { playedNow(appContext, console) }
+	}
+
+	private fun playedNow(context: Context, console: Console)
 	{
 		PreferenceManager.getDefaultSharedPreferences(context).edit {
 			putLong(KEY_LAST_MAC, console.mac)
