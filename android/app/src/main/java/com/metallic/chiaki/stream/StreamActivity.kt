@@ -24,6 +24,9 @@ import android.util.Rational
 import android.view.*
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.PopupMenu
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.widget.TooltipCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
@@ -43,8 +46,14 @@ import com.metallic.chiaki.lib.ConnectInfo
 import com.metallic.chiaki.lib.ConnectVideoProfile
 import com.metallic.chiaki.main.MainActivity
 import com.metallic.chiaki.session.*
+import com.metallic.chiaki.touchcontrols.ControlsEditorViewModel
+import com.metallic.chiaki.touchcontrols.ControlsRepository
 import com.metallic.chiaki.touchcontrols.DefaultTouchControlsFragment
 import com.metallic.chiaki.touchcontrols.TouchControlsFragment
+import com.metallic.chiaki.touchcontrols.core.DefaultLayout
+import com.metallic.chiaki.touchcontrols.core.LayoutEditor
+import com.metallic.chiaki.touchcontrols.core.withActive
+import com.metallic.chiaki.touchcontrols.displayName
 import com.metallic.chiaki.settings.SettingsActivity
 import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.rxkotlin.addTo
@@ -141,6 +150,10 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 
 		val preferences = viewModel.preferences
+		// Without a touchscreen there are no on-screen controls to change
+		binding.controlsLayoutButton.isVisible = !preferences.isTv
+		TooltipCompat.setTooltipText(binding.controlsLayoutButton, getString(R.string.preferences_controls_title))
+		binding.controlsLayoutButton.setOnClickListener { showControlsLayouts() }
 		preferences.streamDisplayMode
 			?.let { mode -> TransformMode.values().firstOrNull { it.name == mode } }
 			?.let { binding.displayModeToggle.check(it.buttonId) }
@@ -196,6 +209,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 				showHint(getString(R.string.stream_cant_display), HINT_LONG_MS)
 		})
 		adjustStreamViewAspect()
+		setUpControlsEditor()
 
 		if(Preferences(this).rumbleEnabled)
 		{
@@ -213,6 +227,115 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 				}
 			})
 		}
+	}
+
+	private val controlsFragment get() = supportFragmentManager.findFragmentById(R.id.controlsFragment) as? TouchControlsFragment
+
+	private lateinit var controlsEditorViewModel: ControlsEditorViewModel
+
+	/** The on-screen controls' layout is being edited over the stream. The console gets no input meanwhile. */
+	private var editingControls = false
+
+	/** Back closes the editor, never the stream under it */
+	private val editorBackCallback = object: OnBackPressedCallback(false)
+	{
+		override fun handleOnBackPressed() = binding.controlsEditorView.requestClose()
+	}
+
+	private fun setUpControlsEditor()
+	{
+		controlsEditorViewModel = ViewModelProvider(this)[ControlsEditorViewModel::class.java]
+		onBackPressedDispatcher.addCallback(this, editorBackCallback)
+		binding.controlsEditorView.onClose = { stopEditingControls() }
+		binding.controlsEditorView.onSave = {
+			ControlsRepository.get(this).save(this, it, activate = true)
+			stopEditingControls()
+		}
+		// The activity was made anew while editing
+		if(controlsEditorViewModel.editor != null)
+			startEditingControls()
+	}
+
+	/** The layouts to switch between, and editing the one in use */
+	private fun showControlsLayouts()
+	{
+		val repository = ControlsRepository.get(this)
+		val store = repository.current
+		val layouts = listOf(DefaultLayout.layout) + store.layouts
+		// The menu belongs to the overlay, so that stays until it's closed
+		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
+		PopupMenu(this, binding.controlsLayoutButton).apply {
+			layouts.forEachIndexed { i, layout ->
+				menu.add(1, i, i, layout.displayName(this@StreamActivity)).isChecked = layout.id == store.active.id
+			}
+			menu.setGroupCheckable(1, true, true)
+			menu.add(2, layouts.size, layouts.size, R.string.controls_layout_edit)
+			setOnMenuItemClickListener { item ->
+				val layout = layouts.getOrNull(item.itemId)
+				if(layout != null)
+					repository.update { it.withActive(layout.id) }
+				else
+				{
+					controlsEditorViewModel.editor = LayoutEditor(repository.current.active)
+					startEditingControls()
+				}
+				true
+			}
+			setOnDismissListener {
+				if(!editingControls && !isInPictureInPictureMode)
+					scheduleHideOverlay()
+			}
+		}.show()
+	}
+
+	private fun startEditingControls()
+	{
+		val fragment = controlsFragment ?: return
+		val controls = fragment.controlsLayoutView ?: return
+		releaseAllInput()
+		editingControls = true
+		editorBackCallback.isEnabled = true
+		viewModel.input.menuComboCallback = null
+		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
+		binding.overlay.animate().setListener(null).cancel()
+		binding.overlay.isGone = true
+		binding.hintTextView.animate().cancel()
+		binding.hintTextView.isGone = true
+		binding.root.pointerIcon = null
+		if(binding.root.hasPointerCapture())
+			binding.root.releasePointerCapture()
+		fragment.editing = true
+		binding.controlsEditorView.open(controls, controlsEditorViewModel)
+		updateEditingVisibility()
+		updatePictureInPictureParams()
+		hideSystemUI()
+	}
+
+	private fun stopEditingControls()
+	{
+		if(!editingControls)
+			return
+		editingControls = false
+		editorBackCallback.isEnabled = false
+		binding.controlsEditorView.close()
+		controlsFragment?.editing = false
+		updateEditingVisibility()
+		if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+			viewModel.input.menuComboCallback = { showStreamMenu() }
+		binding.root.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)
+		updatePictureInPictureParams()
+		hideSystemUI()
+		if(hasWindowFocus())
+			updatePointerCapture()
+	}
+
+	/** What is shown over the picture, which depends on the small window and the editor */
+	private fun updateEditingVisibility()
+	{
+		binding.controlsEditorView.isVisible = editingControls && !isInPictureInPictureMode
+		binding.statsTextView.isVisible = !isInPictureInPictureMode && !editingControls && Preferences(this).streamStatsEnabled
+		controlsFragment?.updateVisibility()
+		binding.streamTouchpadView.isVisible = !isInPictureInPictureMode && !editingControls && Preferences(this).touchscreenTouchpadEnabled
 	}
 
 	private var rumble: ControllerRumble? = null
@@ -354,7 +477,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		Log.i(TAG, "Second screen: ${SecondScreen.describe(display)}")
 		val presentation = SecondScreenPresentation(this, display, viewModel.session.connectInfo.ps5,
 			{ state ->
-				lastSecondScreenControllerState = state
+				lastSecondScreenControllerState = if(editingControls) com.metallic.chiaki.lib.ControllerState() else state
 				updateCombinedTouchState()
 			}, this::showStreamMenu, this::dispatchKeyEvent)
 		try
@@ -419,7 +542,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		(getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(inputDeviceListener, null)
 		// A controller may have been connected or disconnected while paused (e.g. in the small window)
 		viewModel.setControllerConnected(isControllerConnected())
-		viewModel.input.menuComboCallback = { showStreamMenu() }
+		if(!editingControls)
+			viewModel.input.menuComboCallback = { showStreamMenu() }
 	}
 
 	private var wifiLock: WifiManager.WifiLock? = null
@@ -514,7 +638,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 	/** Only a running stream goes into the small window, not connecting or an error */
 	private fun pictureInPictureWanted() = pictureInPictureSupported && Preferences(this).pictureInPicture
-			&& viewModel.session.state.value == StreamStateConnected
+			&& viewModel.session.state.value == StreamStateConnected && !editingControls
 
 	@RequiresApi(Build.VERSION_CODES.O)
 	private fun pictureInPictureParams(): PictureInPictureParams
@@ -583,11 +707,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			binding.overlay.animate().cancel()
 			binding.overlay.isGone = true
 		}
-		binding.statsTextView.isVisible = !isInPictureInPictureMode && Preferences(this).streamStatsEnabled
 		// Back from the small window, the controls stay hidden if they were off or a controller is connected
-		supportFragmentManager.findFragmentById(R.id.controlsFragment)?.view?.isVisible =
-			!isInPictureInPictureMode && viewModel.onScreenControlsVisible.value == true
-		binding.streamTouchpadView.isVisible = !isInPictureInPictureMode && Preferences(this).touchscreenTouchpadEnabled
+		updateEditingVisibility()
 	}
 
 	private val statsHandler = Handler(Looper.getMainLooper())
@@ -612,7 +733,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			binding.statsSwitch.isChecked = visible
 		statsHandler.removeCallbacks(updateStatsRunnable)
 		statsLastFrames = -1
-		binding.statsTextView.isVisible = visible
+		binding.statsTextView.isVisible = visible && !editingControls
 		if(visible)
 			statsHandler.post(updateStatsRunnable)
 	}
@@ -799,6 +920,12 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 	private fun showOverlay()
 	{
+		if(editingControls)
+		{
+			// The system bars came back, which are in the way there
+			scheduleHideOverlay()
+			return
+		}
 		// Mouse cursor is only visible together with the overlay
 		binding.root.pointerIcon = null
 		binding.overlay.isVisible = true
@@ -817,6 +944,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	/** A small label that fades in and out by itself, over the stream */
 	private fun showHint(text: String, durationMs: Long)
 	{
+		if(editingControls)
+			return
 		val hint = binding.hintTextView
 		hint.animate().cancel()
 		hint.text = text
@@ -854,6 +983,9 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 	private fun hideOverlay()
 	{
+		// Hidden already, and the mouse is needed
+		if(editingControls)
+			return
 		binding.root.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)
 		binding.overlay.animate()
 			.alpha(0.0f)
@@ -894,6 +1026,9 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	{
 		// Android 8 and newer
 		if(Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+			return
+		// The editor needs the mouse, and the focus where it is
+		if(editingControls)
 			return
 		val root = binding.root
 		if(viewModel.input.isPointerTouchpadConnected())
@@ -957,7 +1092,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	 */
 	private fun showStreamMenu()
 	{
-		if(dialog != null)
+		if(dialog != null || editingControls)
 			return
 		// The dialog takes the input from here on, so the console must not see the combo held forever
 		releaseAllInput()
@@ -996,7 +1131,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		if(!::viewModel.isInitialized || !::binding.isInitialized)
 			return
 		viewModel.input.releaseAll()
-		(supportFragmentManager.findFragmentById(R.id.controlsFragment) as? TouchControlsFragment)?.releaseAll()
+		controlsFragment?.releaseAll()
 		binding.streamTouchpadView.releaseAll()
 		secondScreen?.releaseAll()
 		statsHandler.removeCallbacks(releasePsButtonRunnable)
@@ -1279,15 +1414,20 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 	private fun adjustStreamViewAspect() = adjustSurfaceViewAspect()
 
-	override fun dispatchKeyEvent(event: KeyEvent) = viewModel.input.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
-	override fun onGenericMotionEvent(event: MotionEvent) = viewModel.input.onGenericMotionEvent(event) || super.onGenericMotionEvent(event)
+	// While the controls are edited, keys and controllers work the editor instead of the console
+	override fun dispatchKeyEvent(event: KeyEvent) =
+		(!editingControls && viewModel.input.dispatchKeyEvent(event)) || super.dispatchKeyEvent(event)
+	override fun onGenericMotionEvent(event: MotionEvent) =
+		(!editingControls && viewModel.input.onGenericMotionEvent(event)) || super.onGenericMotionEvent(event)
 
 	// Clicks of a controller touchpad that Android made a mouse pointer must not reach the views
 	override fun dispatchTouchEvent(event: MotionEvent) =
-		viewModel.input.onControllerPointerEvent(event) || super.dispatchTouchEvent(event)
+		(!editingControls && viewModel.input.onControllerPointerEvent(event)) || super.dispatchTouchEvent(event)
 
 	override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean
 	{
+		if(editingControls)
+			return super.dispatchGenericMotionEvent(event)
 		if(viewModel.input.onControllerPointerEvent(event))
 			return true
 		// Moving the mouse (e.g. in DeX) brings up the overlay, since there is no system UI swipe there

@@ -93,6 +93,16 @@
         <activity
             android:name=".settings.SettingsActivity" />
 
+        <!-- Like the stream, so that the controls are where they will be while playing -->
+        <activity
+            android:name=".touchcontrols.ControlsEditorActivity"
+            android:theme="@style/StreamTheme"
+            android:resizeableActivity="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode">
+            <meta-data android:name="com.samsung.android.dex.launchwidth" android:value="0" />
+            <meta-data android:name="com.samsung.android.dex.launchheight" android:value="0" />
+        </activity>
+
         <activity
             android:name=".regist.RegistActivity"
             android:theme="@style/MageTheme"

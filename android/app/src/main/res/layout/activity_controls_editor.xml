@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/stream_background">
+
+    <!-- Where the game's picture will be -->
+    <com.metallic.chiaki.stream.AspectRatioFrameLayout
+        android:id="@+id/pictureLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#23252B" />
+    </com.metallic.chiaki.stream.AspectRatioFrameLayout>
+
+    <com.metallic.chiaki.touchcontrols.ControlsLayoutView
+        android:id="@+id/controlsLayoutView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.metallic.chiaki.touchcontrols.ControlsEditorView
+        android:id="@+id/controlsEditorView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

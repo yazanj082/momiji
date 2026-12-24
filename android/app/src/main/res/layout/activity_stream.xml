@@ -134,15 +134,33 @@
                 android:layout_marginStart="8dp"
                 android:textColor="@color/stream_text"/>
 
+            <!-- The layouts of the on-screen controls, not on TVs -->
+            <ImageButton
+                android:id="@+id/controlsLayoutButton"
+                android:layout_width="48dp"
+                android:layout_height="0dp"
+                android:layout_marginStart="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/preferences_controls_title"
+                app:srcCompat="@drawable/ic_edit"
+                app:tint="@color/stream_text"
+                app:layout_constraintStart_toEndOf="@id/onScreenControlsSwitch"
+                app:layout_constraintTop_toTopOf="@id/onScreenControlsSwitch"
+                app:layout_constraintBottom_toBottomOf="@id/onScreenControlsSwitch" />
+
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/statsSwitch"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                app:layout_constraintStart_toEndOf="@id/onScreenControlsSwitch"
+                app:layout_constraintStart_toEndOf="@id/controlsLayoutButton"
+                app:layout_constraintEnd_toStartOf="@id/displayModeToggle"
+                app:layout_constraintHorizontal_bias="0"
+                app:layout_constrainedWidth="true"
                 app:layout_constraintBottom_toBottomOf="parent"
                 android:text="@string/stream_stats_toggle"
                 app:switchPadding="8dp"
-                android:layout_marginStart="24dp"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
                 android:textColor="@color/stream_text"/>
 
 
@@ -187,5 +205,12 @@
     </androidx.constraintlayout.widget.ConstraintLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Over everything while the on-screen controls' layout is edited -->
+    <com.metallic.chiaki.touchcontrols.ControlsEditorView
+        android:id="@+id/controlsEditorView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
 
 </FrameLayout>

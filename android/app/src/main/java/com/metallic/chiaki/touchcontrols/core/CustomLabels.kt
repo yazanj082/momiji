@@ -43,9 +43,12 @@ enum class ButtonInput(val bits: Int, val l2: Boolean, val r2: Boolean, val symb
 
 object CustomLabels
 {
-	/** What is written on the button: its own label, or what it presses */
-	fun text(c: CustomConfig): String =
-		c.label?.takeIf { it.isNotBlank() } ?: ButtonInput.of(c).joinToString("+") { it.symbol }
+	/** What is written on the button: its own label as one piece, or the symbols of what it presses */
+	fun symbols(c: CustomConfig): List<String> =
+		c.label?.takeIf { it.isNotBlank() }?.let { listOf(it) }
+			?: ButtonInput.of(c).flatMapIndexed { i, input -> if(i == 0) listOf(input.symbol) else listOf("+", input.symbol) }
+
+	fun text(c: CustomConfig): String = symbols(c).joinToString("")
 
 	/** The one input whose picture the button shows: only without a label of its own */
 	fun iconInput(c: CustomConfig): ButtonInput? =

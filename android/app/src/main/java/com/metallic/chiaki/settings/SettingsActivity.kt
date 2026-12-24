@@ -62,6 +62,10 @@ class SettingsActivity: AppCompatActivity(), PreferenceFragmentCompat.OnPreferen
 			replaceFragment(SettingsControllersFragment(), true)
 			true
 		}
+		SettingsControlsFragment::class.java.canonicalName -> {
+			replaceFragment(SettingsControlsFragment(), true)
+			true
+		}
 		SettingsInternetPlayFragment::class.java.canonicalName -> {
 			replaceFragment(SettingsInternetPlayFragment(), true)
 			true

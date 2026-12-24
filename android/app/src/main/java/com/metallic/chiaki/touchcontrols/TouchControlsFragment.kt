@@ -11,6 +11,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
 import com.metallic.chiaki.lib.ControllerState
 import com.metallic.chiaki.lib.ControllerTouch
+import com.metallic.chiaki.touchcontrols.core.ControlLayout
 import com.metallic.chiaki.touchcontrols.core.ControlsSnapshot
 import io.reactivex.Observable
 import io.reactivex.subjects.BehaviorSubject
@@ -43,27 +44,60 @@ abstract class TouchControlsFragment : Fragment()
 
 	/** Lets go of every button, stick and touch, for when the stream loses the input */
 	open fun releaseAll() {}
+
+	/** The controls, for the editor */
+	open val controlsLayoutView: ControlsLayoutView? get() = null
+
+	/** The layout is being edited: the controls are shown whether they are turned on or not, and send nothing */
+	open var editing = false
+
+	/** Shows or hides the controls as they should be now, e.g. after picture-in-picture */
+	open fun updateVisibility() {}
 }
 
 class DefaultTouchControlsFragment : TouchControlsFragment()
 {
 	private var controlsView: ControlsLayoutView? = null
 
+	override val controlsLayoutView get() = controlsView
+
+	override var editing = false
+		set(value)
+		{
+			field = value
+			controlsView?.editing = value
+			if(!value)
+				activeLayout?.let { controlsView?.controlsLayout = it }
+			updateVisibility()
+		}
+
+	private var activeLayout: ControlLayout? = null
+
 	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
 		ControlsLayoutView(inflater.context).also {
 			controlsView = it
 			it.snapshotCallback = { snapshot -> ownControllerState = snapshot.toControllerState() }
+			it.editing = editing
 		}
 
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?)
 	{
 		super.onViewCreated(view, savedInstanceState)
 		controlsView?.onBackgroundDoubleTap = { onBackgroundDoubleTap?.invoke() }
-		onScreenControlsEnabled?.observe(viewLifecycleOwner, Observer {
-			// Nothing but the picture in the small window, even when a controller is disconnected there
-			val inPictureInPicture = activity?.isInPictureInPictureMode == true
-			view.visibility = if(it && !inPictureInPicture) View.VISIBLE else View.GONE
+		// Also changes made in the settings while the stream is in the small window
+		ControlsRepository.get(view.context).active.observe(viewLifecycleOwner, Observer {
+			activeLayout = it
+			if(!editing)
+				controlsView?.controlsLayout = it
 		})
+		onScreenControlsEnabled?.observe(viewLifecycleOwner, Observer { updateVisibility() })
+	}
+
+	override fun updateVisibility()
+	{
+		// Nothing but the picture in the small window, even when a controller is disconnected there
+		val inPictureInPicture = activity?.isInPictureInPictureMode == true
+		view?.visibility = if((onScreenControlsEnabled?.value == true || editing) && !inPictureInPicture) View.VISIBLE else View.GONE
 	}
 
 	override fun onDestroyView()

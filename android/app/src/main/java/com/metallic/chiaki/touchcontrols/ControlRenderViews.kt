@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
@@ -190,7 +191,7 @@ class DPadRenderView(context: Context, private val dpad: DPadBehaviour, opacity:
  * A stick. A floating one is drawn wherever the finger landed, also past its zone, so this view
  * covers the whole controls area instead of relying on unclipped drawing.
  */
-class StickRenderView(context: Context, private val stick: StickBehaviour, opacity: Float, private val parentSize: () -> PxRect) : ControlRenderView(context, stick, opacity)
+class StickRenderView(context: Context, private val stick: StickBehaviour, opacity: Float, private val preview: Boolean, private val parentSize: () -> PxRect) : ControlRenderView(context, stick, opacity)
 {
 	private val base = load(R.drawable.control_analog_stick_base)
 	private val handle = load(R.drawable.control_analog_stick_handle)
@@ -204,8 +205,9 @@ class StickRenderView(context: Context, private val stick: StickBehaviour, opaci
 
 	private fun bounds(): IntArray?
 	{
-		val center = stick.center ?: return null
 		val zone = behaviour.resolved.rect
+		// In the editor, in the middle of the zone it can appear in
+		val center = stick.center ?: if(preview) zone.centerX to zone.centerY else return null
 		val radius = behaviour.resolved.stickRadius
 		val handleRadius = behaviour.resolved.handleRadius
 		// As the old view did, in its zone's coordinates (the integer conversion rounds towards zero)
@@ -242,7 +244,7 @@ class StickRenderView(context: Context, private val stick: StickBehaviour, opaci
 	}
 }
 
-class TouchpadRenderView(context: Context, private val touchpad: TouchpadBehaviour, opacity: Float) : ControlRenderView(context, touchpad, opacity)
+class TouchpadRenderView(context: Context, private val touchpad: TouchpadBehaviour, opacity: Float, private val preview: Boolean) : ControlRenderView(context, touchpad, opacity)
 {
 	private val idle = load(R.drawable.control_touchpad)
 	private val pressed = load(R.drawable.control_touchpad_pressed)
@@ -256,7 +258,7 @@ class TouchpadRenderView(context: Context, private val touchpad: TouchpadBehavio
 	/** What is drawn: nothing, idle or pressed. The fingers' positions aren't drawn. */
 	private var drawn = 0
 
-	private fun picture() = if(!touchpad.touched) 0 else if(touchpad.clicked) 2 else 1
+	private fun picture() = if(!touchpad.touched) (if(preview) 1 else 0) else if(touchpad.clicked) 2 else 1
 
 	override fun behaviourChanged()
 	{
@@ -268,7 +270,7 @@ class TouchpadRenderView(context: Context, private val touchpad: TouchpadBehavio
 	{
 		super.onDraw(canvas)
 		drawn = picture()
-		// Only while a finger is on it, as before
+		// Only while a finger is on it, as before, and in the editor
 		when(drawn)
 		{
 			1 -> idle.draw(canvas)
@@ -285,7 +287,16 @@ class CustomRenderView(context: Context, private val custom: CustomBehaviour, op
 {
 	private val idle: Drawable?
 	private val pressed: Drawable?
-	private val label = CustomLabels.text(custom.config)
+
+	/** A piece of the text, which has its own size and place */
+	private class Run(val text: String, val scale: Float)
+	{
+		var x = 0f
+		var baseline = 0f
+	}
+
+	/** The player's text as one piece, or what the button presses, its symbols as big as the letters */
+	private val label: List<Run> = CustomLabels.symbols(custom.config).map { Run(it, symbolScale(it)) }
 
 	init
 	{
@@ -326,11 +337,11 @@ class CustomRenderView(context: Context, private val custom: CustomBehaviour, op
 
 	private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 	private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-		textAlign = Paint.Align.CENTER
 		typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 	}
-	private var shownLabel = ""
-	private var baseline = 0f
+	private var shownLabel = listOf<Run>()
+	private var textSize = 0f
+	private val bounds = Rect()
 
 	override fun placeDrawables()
 	{
@@ -345,17 +356,44 @@ class CustomRenderView(context: Context, private val custom: CustomBehaviour, op
 			return
 		}
 		val available = (width - min(width, height) * 0.24f).coerceAtLeast(1f)
-		// One arrow is a much smaller character than letters
-		val largest = min(width, height) * (if(label.length == 1) 0.6f else 0.4f)
-		textPaint.textSize = largest
-		val measured = textPaint.measureText(label)
+		val largest = min(width, height) * 0.4f
+		val measured = widthOf(label, largest)
 		// Smaller until it fits (a little more, as widths don't scale exactly), but not too small to read
-		if(measured > available)
-			textPaint.textSize = largest * (available / measured * 0.97f).coerceAtLeast(0.4f)
-		shownLabel = TextUtils.ellipsize(label, textPaint, available, TextUtils.TruncateAt.END).toString()
-		val metrics = textPaint.fontMetrics
-		baseline = height * 0.5f - (metrics.ascent + metrics.descent) * 0.5f
+		textSize = if(measured > available) largest * (available / measured * 0.97f).coerceAtLeast(0.4f) else largest
+		shownLabel = label
+		if(widthOf(label, textSize) > available)
+		{
+			// Still too long: its end is cut
+			textPaint.textSize = textSize
+			shownLabel = if(label.size == 1)
+				listOf(Run(TextUtils.ellipsize(label[0].text, textPaint, available, TextUtils.TruncateAt.END).toString(), 1f))
+			else
+				(label.size - 1 downTo 1).map { label.take(it) + Run("…", 1f) }.firstOrNull { widthOf(it, textSize) <= available } ?: emptyList()
+		}
+		var x = (width - widthOf(shownLabel, textSize)) / 2
+		for(run in shownLabel)
+		{
+			textPaint.textSize = textSize * run.scale
+			run.x = x
+			x += textPaint.measureText(run.text)
+			run.baseline = if(run.scale == 1f)
+			{
+				val metrics = textPaint.fontMetrics
+				height * 0.5f - (metrics.ascent + metrics.descent) * 0.5f
+			}
+			else
+			{
+				// A bigger symbol goes around the middle, not up from the line
+				textPaint.getTextBounds(run.text, 0, run.text.length, bounds)
+				height * 0.5f - bounds.exactCenterY()
+			}
+		}
 	}
+
+	private fun widthOf(runs: List<Run>, size: Float): Float = runs.sumOf {
+		textPaint.textSize = size * it.scale
+		textPaint.measureText(it.text).toDouble()
+	}.toFloat()
 
 	/** Drawn pressed; the repeats of a turbo button aren't shown */
 	private var drawn = false
@@ -381,7 +419,11 @@ class CustomRenderView(context: Context, private val custom: CustomBehaviour, op
 		fillPaint.color = if(drawn) pressedFill else idleFill
 		canvas.drawRoundRect(0f, 0f, w, h, radius, radius, fillPaint)
 		textPaint.color = if(drawn) pressedText else idleText
-		canvas.drawText(shownLabel, w * 0.5f, baseline, textPaint)
+		for(run in shownLabel)
+		{
+			textPaint.textSize = textSize * run.scale
+			canvas.drawText(run.text, run.x, run.baseline, textPaint)
+		}
 	}
 
 	companion object

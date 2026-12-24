@@ -21,6 +21,8 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.preference.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.metallic.chiaki.touchcontrols.ControlsRepository
+import com.metallic.chiaki.touchcontrols.displayName
 import com.metallic.chiaki.R
 import com.metallic.chiaki.BuildConfig
 import com.metallic.chiaki.common.Preferences
@@ -213,6 +215,12 @@ class SettingsFragment: PreferenceFragmentCompat(), TitleFragment
 		// Only where there is a second screen, such as on dual-screen handhelds
 		preferenceScreen.findPreference<Preference>(preferences.secondScreenKey)?.isVisible =
 			com.metallic.chiaki.stream.SecondScreen.find(context, android.view.Display.DEFAULT_DISPLAY) != null
+
+		preferenceScreen.findPreference<Preference>("controls_layouts")?.let { pref ->
+			// Nothing to touch on a TV
+			pref.isVisible = !preferences.isTv
+			ControlsRepository.get(context).active.observe(this, Observer { pref.summary = it.displayName(context) })
+		}
 
 		preferenceScreen.findPreference<Preference>(preferences.pictureInPictureKey)?.isVisible =
 			Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)

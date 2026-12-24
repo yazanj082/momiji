@@ -41,6 +41,12 @@
             app:fragment="com.metallic.chiaki.settings.SettingsControllersFragment"
             app:icon="@drawable/ic_gamepad" />
 
+        <Preference
+            app:key="controls_layouts"
+            app:title="@string/preferences_controls_title"
+            app:fragment="com.metallic.chiaki.settings.SettingsControlsFragment"
+            app:icon="@drawable/ic_gamepad" />
+
         <SwitchPreference
             app:key="@string/preferences_rumble_enabled_key"
             app:title="@string/preferences_rumble_enabled_title"

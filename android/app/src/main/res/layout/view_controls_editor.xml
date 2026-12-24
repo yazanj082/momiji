@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.FrameLayout">
+
+    <com.metallic.chiaki.touchcontrols.ControlsEditOverlay
+        android:id="@+id/editOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/controls_editor_canvas" />
+
+    <!-- In the middle, where the default layout has nothing. Its clicks don't go through. -->
+    <LinearLayout
+        android:id="@+id/card"
+        android:layout_width="336dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/controls_editor_card"
+        android:clickable="true"
+        android:focusable="false"
+        android:orientation="vertical"
+        android:paddingTop="2dp"
+        android:paddingBottom="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <ImageView
+                android:id="@+id/moveHandle"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:scaleType="center"
+                app:srcCompat="@drawable/ic_move"
+                app:tint="@color/stream_text"
+                tools:ignore="ContentDescription" />
+
+            <ImageButton
+                android:id="@+id/undoButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_undo"
+                app:tint="@color/stream_text"
+                tools:ignore="ContentDescription" />
+
+            <ImageButton
+                android:id="@+id/redoButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_redo"
+                app:tint="@color/stream_text"
+                tools:ignore="ContentDescription" />
+
+            <ImageButton
+                android:id="@+id/addButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_add"
+                app:tint="@color/stream_text"
+                tools:ignore="ContentDescription" />
+
+            <ImageButton
+                android:id="@+id/resetButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_restore"
+                app:tint="@color/stream_text"
+                tools:ignore="ContentDescription" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/closeButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_close"
+                app:tint="@color/stream_text"
+                tools:ignore="ContentDescription" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/saveButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:text="@string/action_save" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="44dp"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/nameTextView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/stream_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    tools:text="Whole layout" />
+
+                <TextView
+                    android:id="@+id/hintTextView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingEnd="8dp"
+                    android:text="@string/controls_editor_hint"
+                    android:textAlignment="viewStart"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="12sp"
+                    tools:ignore="RtlSymmetry" />
+            </LinearLayout>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/fixedSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:text="@string/controls_editor_stick_fixed"
+                android:textColor="@color/stream_text"
+                android:textSize="13sp"
+                android:visibility="gone"
+                app:switchPadding="6dp" />
+
+            <ImageButton
+                android:id="@+id/editButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_edit"
+                app:tint="@color/stream_text"
+                android:visibility="gone"
+                tools:ignore="ContentDescription" />
+
+            <ImageButton
+                android:id="@+id/deleteButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_delete_row"
+                app:tint="@color/stream_text"
+                android:visibility="gone"
+                tools:ignore="ContentDescription" />
+
+            <ImageButton
+                android:id="@+id/visibleButton"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                app:srcCompat="@drawable/ic_visibility"
+                app:tint="@color/stream_text"
+                android:visibility="gone"
+                tools:ignore="ContentDescription" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/sizeLabelTextView"
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:labelFor="@id/sizeSeekBar"
+                android:maxLines="1"
+                android:text="@string/controls_editor_size"
+                android:textColor="@color/stream_text"
+                android:textSize="13sp" />
+
+            <SeekBar
+                android:id="@+id/sizeSeekBar"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/controls_editor_size" />
+
+            <TextView
+                android:id="@+id/sizeValueTextView"
+                android:layout_width="52dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:maxLines="1"
+                android:textColor="@color/stream_text"
+                android:textSize="13sp"
+                tools:text="100 %" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/opacityLabelTextView"
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:labelFor="@id/opacitySeekBar"
+                android:maxLines="1"
+                android:text="@string/controls_editor_opacity"
+                android:textColor="@color/stream_text"
+                android:textSize="13sp" />
+
+            <SeekBar
+                android:id="@+id/opacitySeekBar"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/controls_editor_opacity" />
+
+            <TextView
+                android:id="@+id/opacityValueTextView"
+                android:layout_width="52dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:maxLines="1"
+                android:textColor="@color/stream_text"
+                android:textSize="13sp"
+                tools:text="100 %" />
+        </LinearLayout>
+    </LinearLayout>
+</merge>

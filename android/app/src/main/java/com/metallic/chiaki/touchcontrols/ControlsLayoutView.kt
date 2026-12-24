@@ -64,6 +64,22 @@ class ControlsLayoutView @JvmOverloads constructor(
 		{
 			if(field == value)
 				return
+			val old = field
+			field = value
+			if(!editing || !replaceChanged(old, value))
+				rebuild()
+		}
+
+	/**
+	 * The layout is being edited: every control is shown, also the hidden ones (fainter) and those that
+	 * otherwise appear under a finger, and touches do nothing here.
+	 */
+	var editing = false
+		set(value)
+		{
+			if(field == value)
+				return
+			engine.resetAll()
 			field = value
 			rebuild()
 		}
@@ -116,6 +132,27 @@ class ControlsLayoutView @JvmOverloads constructor(
 
 	private val viewport get() = Viewport(width, height, resources.displayMetrics.density)
 
+	private fun resolve() = LayoutResolver.resolve(
+		if(editing) controlsLayout.copy(elements = controlsLayout.elements.map { it.copy(visible = true) }) else controlsLayout,
+		viewport)
+
+	private fun makeView(b: Behaviour): ControlRenderView?
+	{
+		var o = (controlsLayout.opacity * b.resolved.element.opacity).coerceIn(ControlLayout.MIN_OPACITY, ControlLayout.MAX_OPACITY)
+		if(editing && controlsLayout.element(b.id)?.visible == false)
+			o *= HIDDEN_OPACITY
+		return when(b)
+		{
+			is ButtonBehaviour -> ButtonRenderView(context, b, o, BuiltinButton.forId(b.id) ?: return null)
+			is FaceBehaviour -> FaceRenderView(context, b, o)
+			is DPadBehaviour -> DPadRenderView(context, b, o)
+			is StickBehaviour -> StickRenderView(context, b, o, editing) { PxRect(0f, 0f, width.toFloat(), height.toFloat()) }
+			is TouchpadBehaviour -> TouchpadRenderView(context, b, o, editing)
+			is CustomBehaviour -> CustomRenderView(context, b, o)
+			else -> null
+		}
+	}
+
 	/**
 	 * Places the controls again and makes their pictures. [inLayout]: called while this view is being
 	 * laid out (from onSizeChanged), where adding views must not ask for another layout pass.
@@ -124,27 +161,15 @@ class ControlsLayoutView @JvmOverloads constructor(
 	{
 		builtDensity = resources.displayMetrics.density
 		engine.gestures = gestureConfig()
-		engine.setLayout(LayoutResolver.resolve(controlsLayout, viewport))
+		engine.setLayout(resolve())
 		if(inLayout)
 			removeAllViewsInLayout()
 		else
 			removeAllViews()
 		renderViews.clear()
-		val opacity = controlsLayout.opacity
-		val parentRect = { PxRect(0f, 0f, width.toFloat(), height.toFloat()) }
 		for(b in engine.behaviours)
 		{
-			val o = (opacity * b.resolved.element.opacity).coerceIn(ControlLayout.MIN_OPACITY, ControlLayout.MAX_OPACITY)
-			val view = when(b)
-			{
-				is ButtonBehaviour -> ButtonRenderView(context, b, o, BuiltinButton.forId(b.id) ?: continue)
-				is FaceBehaviour -> FaceRenderView(context, b, o)
-				is DPadBehaviour -> DPadRenderView(context, b, o)
-				is StickBehaviour -> StickRenderView(context, b, o, parentRect)
-				is TouchpadBehaviour -> TouchpadRenderView(context, b, o)
-				is CustomBehaviour -> CustomRenderView(context, b, o)
-				else -> continue
-			}
+			val view = makeView(b) ?: continue
 			renderViews[b.id] = view
 			if(inLayout)
 				addViewInLayout(view, -1, generateDefaultLayoutParams(), true)
@@ -153,6 +178,32 @@ class ControlsLayoutView @JvmOverloads constructor(
 		}
 		if(!inLayout)
 			requestLayout()
+	}
+
+	/**
+	 * While editing, only the pictures of the controls that changed are made again, as a drag changes
+	 * the layout with every movement.
+	 * @return false when everything has to be made again
+	 */
+	private fun replaceChanged(old: ControlLayout, new: ControlLayout): Boolean
+	{
+		if(old.scale != new.scale || old.opacity != new.opacity || old.elements.map { it.id } != new.elements.map { it.id })
+			return false
+		val changed = new.elements.filterIndexed { i, e -> e != old.elements[i] }.map { it.id }
+		if(changed.any { it !in renderViews })
+			return false
+		engine.setLayout(resolve())
+		for(b in engine.behaviours)
+		{
+			if(b.id !in changed)
+				continue
+			val view = makeView(b) ?: return false
+			val index = indexOfChild(renderViews[b.id])
+			removeViewAt(index)
+			addView(view, index)
+			renderViews[b.id] = view
+		}
+		return true
 	}
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int)
@@ -204,6 +255,8 @@ class ControlsLayoutView @JvmOverloads constructor(
 	@SuppressLint("ClickableViewAccessibility")
 	override fun onTouchEvent(event: MotionEvent): Boolean
 	{
+		if(editing)
+			return true
 		val time = event.eventTime
 		when(event.actionMasked)
 		{
@@ -265,5 +318,11 @@ class ControlsLayoutView @JvmOverloads constructor(
 	{
 		engine.resetAll()
 		super.onDetachedFromWindow()
+	}
+
+	companion object
+	{
+		/** How much fainter hidden controls are in the editor */
+		private const val HIDDEN_OPACITY = 0.35f
 	}
 }
