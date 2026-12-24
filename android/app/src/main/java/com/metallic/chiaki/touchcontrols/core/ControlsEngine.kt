@@ -171,7 +171,9 @@ class ControlsEngine(private val scheduler0: Scheduler, private val listener: Co
 		val held = owners.entries.toList()
 		owners.clear()
 		held.forEach { (id, owner) -> owner.up(id, 0f, 0f, true) }
-		background.cancelTaps()
+		// The tap before this one stays: this may be the second of a double tap
+		if(background.hasPointers)
+			background.cancelTaps()
 	}
 
 	data class Pointer(val id: Int, val x: Float, val y: Float)

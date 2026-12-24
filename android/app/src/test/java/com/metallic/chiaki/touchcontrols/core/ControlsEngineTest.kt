@@ -34,7 +34,8 @@ class ControlsEngineTest
 		return r.centerX to r.centerY
 	}
 
-	private fun down(p: Int, at: Pair<Float, Float>) = engine.pointerDown(p, at.first, at.second, scheduler.now)
+	/** As Android reports it: the only finger down is always the first of a gesture */
+	private fun down(p: Int, at: Pair<Float, Float>) = engine.pointerDown(p, at.first, at.second, scheduler.now, first = !engine.hasPointers)
 	private fun up(p: Int, at: Pair<Float, Float> = 0f to 0f, cancelled: Boolean = false) =
 		engine.pointerUp(p, at.first, at.second, scheduler.now, cancelled)
 	private fun move(p: Int, at: Pair<Float, Float>) = engine.pointersMoved(listOf(ControlsEngine.Pointer(p, at.first, at.second)))
@@ -427,6 +428,17 @@ class ControlsEngineTest
 		scheduler.advance(100)
 		down(0, spot); up(0)
 		assertEquals(1, listener.doubleTaps)
+	}
+
+	@Test
+	fun aStaleFingerBesideTheControlsIsNoTap()
+	{
+		val spot = viewport.width / 2f to viewport.height / 2f
+		down(0, spot)
+		// Its lift never came
+		scheduler.advance(100)
+		engine.pointerDown(0, spot.first, spot.second, scheduler.now, first = true)
+		assertEquals(0, listener.doubleTaps)
 	}
 
 	@Test

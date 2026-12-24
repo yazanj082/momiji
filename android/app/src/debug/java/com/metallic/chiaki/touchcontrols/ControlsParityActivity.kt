@@ -2,6 +2,7 @@
 
 package com.metallic.chiaki.touchcontrols
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -10,6 +11,10 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import com.metallic.chiaki.R
+import com.metallic.chiaki.lib.Codec
+import com.metallic.chiaki.lib.ConnectInfo
+import com.metallic.chiaki.lib.ConnectVideoProfile
+import com.metallic.chiaki.stream.StreamActivity
 import com.metallic.chiaki.touchcontrols.core.Anchor
 import com.metallic.chiaki.touchcontrols.core.Buttons
 import com.metallic.chiaki.touchcontrols.core.ControlElement
@@ -26,12 +31,22 @@ import com.metallic.chiaki.touchcontrols.core.Viewport
  * Debug builds only. Shows the old on-screen controls (the old layout file, `--es mode old`) or the
  * new ones (`--es mode new`) in a window set up like the stream's, to compare screenshots, and logs
  * where each control is. `--es mode custom` adds custom buttons of every kind.
+ * `--es mode stream` opens the stream's screen for a console that doesn't exist, or for `--es host`.
  */
 class ControlsParityActivity : AppCompatActivity()
 {
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
+		if(intent.getStringExtra("mode") == "stream")
+		{
+			// An address reserved for documentation, so that no real console is reached
+			val connectInfo = ConnectInfo(true, intent.getStringExtra("host") ?: "192.0.2.101", ByteArray(16), ByteArray(16),
+				ConnectVideoProfile(1280, 720, 60, 5000, Codec.CODEC_H264))
+			startActivity(Intent(this, StreamActivity::class.java).putExtra(StreamActivity.EXTRA_CONNECT_INFO, connectInfo))
+			finish()
+			return
+		}
 		if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
 			window.attributes = window.attributes.also {
 				it.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
