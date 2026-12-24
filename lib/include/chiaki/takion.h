@@ -154,6 +154,8 @@ typedef struct chiaki_takion_t
 
 	ChiakiReorderQueue data_queue;
 	ChiakiTakionSendBuffer send_buffer;
+	bool send_buffer_active; // whether send_buffer can be used, guarded by the mutex below
+	ChiakiMutex send_buffer_active_mutex;
 
 	ChiakiTakionCallback cb;
 	void *cb_user;

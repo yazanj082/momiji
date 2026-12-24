@@ -103,24 +103,24 @@ static bool controller_state_equals_for_feedback_state(ChiakiControllerState *a,
 	return true;
 }
 
-static void feedback_sender_send_state(ChiakiFeedbackSender *feedback_sender)
+static void feedback_sender_send_state(ChiakiFeedbackSender *feedback_sender, ChiakiControllerState *state_now)
 {
 	ChiakiFeedbackState state;
-	state.left_x = feedback_sender->controller_state.left_x;
-	state.left_y = feedback_sender->controller_state.left_y;
-	state.right_x = feedback_sender->controller_state.right_x;
-	state.right_y = feedback_sender->controller_state.right_y;
-	state.gyro_x = feedback_sender->controller_state.gyro_x;
-	state.gyro_y = feedback_sender->controller_state.gyro_y;
-	state.gyro_z = feedback_sender->controller_state.gyro_z;
-	state.accel_x = feedback_sender->controller_state.accel_x;
-	state.accel_y = feedback_sender->controller_state.accel_y;
-	state.accel_z = feedback_sender->controller_state.accel_z;
+	state.left_x = state_now->left_x;
+	state.left_y = state_now->left_y;
+	state.right_x = state_now->right_x;
+	state.right_y = state_now->right_y;
+	state.gyro_x = state_now->gyro_x;
+	state.gyro_y = state_now->gyro_y;
+	state.gyro_z = state_now->gyro_z;
+	state.accel_x = state_now->accel_x;
+	state.accel_y = state_now->accel_y;
+	state.accel_z = state_now->accel_z;
 
-	state.orient_x = feedback_sender->controller_state.orient_x;
-	state.orient_y = feedback_sender->controller_state.orient_y;
-	state.orient_z = feedback_sender->controller_state.orient_z;
-	state.orient_w = feedback_sender->controller_state.orient_w;
+	state.orient_x = state_now->orient_x;
+	state.orient_y = state_now->orient_y;
+	state.orient_z = state_now->orient_z;
+	state.orient_w = state_now->orient_w;
 
 	ChiakiErrorCode err = chiaki_takion_send_feedback_state(feedback_sender->takion, feedback_sender->state_seq_num++, &state);
 	if(err != CHIAKI_ERR_SUCCESS)
@@ -160,10 +160,9 @@ static void feedback_sender_send_history_packet(ChiakiFeedbackSender *feedback_s
 	chiaki_takion_send_feedback_history(feedback_sender->takion, feedback_sender->history_seq_num++, buf, buf_size);
 }
 
-static void feedback_sender_send_history(ChiakiFeedbackSender *feedback_sender)
+static void feedback_sender_send_history(ChiakiFeedbackSender *feedback_sender, ChiakiControllerState *state_now)
 {
 	ChiakiControllerState *state_prev = &feedback_sender->controller_state_prev;
-	ChiakiControllerState *state_now = &feedback_sender->controller_state;
 	uint64_t buttons_prev = state_prev->buttons;
 	uint64_t buttons_now = state_now->buttons;
 	for(uint8_t i=0; i<CHIAKI_CONTROLLER_BUTTONS_COUNT; i++)
@@ -278,13 +277,23 @@ static void *feedback_sender_thread_func(void *user)
 			send_feedback_history = !controller_state_equals_for_feedback_history(&feedback_sender->controller_state, &feedback_sender->controller_state_prev);
 		} // else: timeout
 
+		// Sending can block while the network is stuck, and whoever has new input (such as the
+		// app's main thread) must not wait for that. Only this thread uses the rest of the
+		// sender, so a copy of the state is all it needs.
+		ChiakiControllerState state_now = feedback_sender->controller_state;
+		chiaki_mutex_unlock(&feedback_sender->state_mutex);
+
 		if(send_feedback_state)
-			feedback_sender_send_state(feedback_sender);
+			feedback_sender_send_state(feedback_sender, &state_now);
 
 		if(send_feedback_history)
-			feedback_sender_send_history(feedback_sender);
+			feedback_sender_send_history(feedback_sender, &state_now);
 
-		feedback_sender->controller_state_prev = feedback_sender->controller_state;
+		feedback_sender->controller_state_prev = state_now;
+
+		err = chiaki_mutex_lock(&feedback_sender->state_mutex);
+		if(err != CHIAKI_ERR_SUCCESS)
+			return NULL;
 	}
 
 	chiaki_mutex_unlock(&feedback_sender->state_mutex);
