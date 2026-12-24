@@ -43,13 +43,16 @@ class SettingsActivity: AppCompatActivity(), PreferenceFragmentCompat.OnPreferen
 		setSupportActionBar(binding.toolbar)
 		binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
-		val rootFragment: TitleFragment = if(intent.getStringExtra(EXTRA_SCREEN) == SCREEN_INTERNET_PLAY) SettingsInternetPlayFragment() else SettingsFragment()
-		replaceFragment(rootFragment as Fragment, false)
+		// Android brings back the open page itself, for example after the controls editor turned the screen
+		val restoredFragment = if(savedInstanceState != null) supportFragmentManager.findFragmentById(R.id.settingsFragment) as? TitleFragment else null
+		val shownFragment = restoredFragment
+			?: (if(intent.getStringExtra(EXTRA_SCREEN) == SCREEN_INTERNET_PLAY) SettingsInternetPlayFragment() else SettingsFragment())
+				.also { replaceFragment(it as Fragment, false) }
 		supportFragmentManager.addOnBackStackChangedListener {
 			val titleFragment = supportFragmentManager.findFragmentById(R.id.settingsFragment) as? TitleFragment ?: return@addOnBackStackChangedListener
 			binding.titleTextView.text = titleFragment.getTitle(resources)
 		}
-		binding.titleTextView.text = rootFragment.getTitle(resources)
+		binding.titleTextView.text = shownFragment.getTitle(resources)
 	}
 
 	override fun onPreferenceStartFragment(caller: PreferenceFragmentCompat, pref: Preference) = when(pref.fragment)
