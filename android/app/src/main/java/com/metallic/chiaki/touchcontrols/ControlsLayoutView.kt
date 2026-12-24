@@ -20,6 +20,7 @@ import com.metallic.chiaki.touchcontrols.core.ControlLayout
 import com.metallic.chiaki.touchcontrols.core.ControlsEngine
 import com.metallic.chiaki.touchcontrols.core.ControlsListener
 import com.metallic.chiaki.touchcontrols.core.ControlsSnapshot
+import com.metallic.chiaki.touchcontrols.core.CustomBehaviour
 import com.metallic.chiaki.touchcontrols.core.DPadBehaviour
 import com.metallic.chiaki.touchcontrols.core.DefaultLayout
 import com.metallic.chiaki.touchcontrols.core.FaceBehaviour
@@ -141,6 +142,7 @@ class ControlsLayoutView @JvmOverloads constructor(
 				is DPadBehaviour -> DPadRenderView(context, b, o)
 				is StickBehaviour -> StickRenderView(context, b, o, parentRect)
 				is TouchpadBehaviour -> TouchpadRenderView(context, b, o)
+				is CustomBehaviour -> CustomRenderView(context, b, o)
 				else -> continue
 			}
 			renderViews[b.id] = view

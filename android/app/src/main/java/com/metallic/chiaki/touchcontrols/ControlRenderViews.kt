@@ -7,13 +7,20 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.View
 import androidx.core.content.ContextCompat
 import com.metallic.chiaki.R
 import com.metallic.chiaki.touchcontrols.core.Behaviour
 import com.metallic.chiaki.touchcontrols.core.BuiltinButton
 import com.metallic.chiaki.touchcontrols.core.ButtonBehaviour
+import com.metallic.chiaki.touchcontrols.core.ButtonInput
+import com.metallic.chiaki.touchcontrols.core.CustomBehaviour
+import com.metallic.chiaki.touchcontrols.core.CustomLabels
 import com.metallic.chiaki.touchcontrols.core.DPadBehaviour
 import com.metallic.chiaki.touchcontrols.core.DPadDirection
 import com.metallic.chiaki.touchcontrols.core.FaceBehaviour
@@ -21,13 +28,15 @@ import com.metallic.chiaki.touchcontrols.core.FaceButton
 import com.metallic.chiaki.touchcontrols.core.PxRect
 import com.metallic.chiaki.touchcontrols.core.StickBehaviour
 import com.metallic.chiaki.touchcontrols.core.TouchpadBehaviour
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Draws one control. Touches never reach it: ControlsLayoutView takes them all.
  * Each control is a view of its own so that a moving stick redraws only itself.
  */
 @SuppressLint("ViewConstructor")
-abstract class ControlRenderView(context: Context, val behaviour: Behaviour, private val opacity: Float) : View(context)
+abstract class ControlRenderView(context: Context, val behaviour: Behaviour, protected val opacity: Float) : View(context)
 {
 	init
 	{
@@ -265,5 +274,119 @@ class TouchpadRenderView(context: Context, private val touchpad: TouchpadBehavio
 			1 -> idle.draw(canvas)
 			2 -> pressed.draw(canvas)
 		}
+	}
+}
+
+/**
+ * A button the player made: the picture of the one button it presses, or a round (or pill shaped)
+ * button with text. The text's size follows the button's, not the system's font size.
+ */
+class CustomRenderView(context: Context, private val custom: CustomBehaviour, opacity: Float) : ControlRenderView(context, custom, opacity)
+{
+	private val idle: Drawable?
+	private val pressed: Drawable?
+	private val label = CustomLabels.text(custom.config)
+
+	init
+	{
+		val ids = CustomLabels.iconInput(custom.config)?.let(::pictures)
+		idle = ids?.let { load(it.first) }
+		pressed = ids?.let { load(it.second) }
+	}
+
+	private fun pictures(input: ButtonInput): Pair<Int, Int>? = when(input)
+	{
+		ButtonInput.L1 -> R.drawable.control_button_l1 to R.drawable.control_button_l1_pressed
+		ButtonInput.R1 -> R.drawable.control_button_r1 to R.drawable.control_button_r1_pressed
+		ButtonInput.L2 -> R.drawable.control_button_l2 to R.drawable.control_button_l2_pressed
+		ButtonInput.R2 -> R.drawable.control_button_r2 to R.drawable.control_button_r2_pressed
+		ButtonInput.L3 -> R.drawable.control_button_l3 to R.drawable.control_button_l3_pressed
+		ButtonInput.R3 -> R.drawable.control_button_r3 to R.drawable.control_button_r3_pressed
+		ButtonInput.CROSS -> R.drawable.control_button_cross to R.drawable.control_button_cross_pressed
+		ButtonInput.MOON -> R.drawable.control_button_moon to R.drawable.control_button_moon_pressed
+		ButtonInput.BOX -> R.drawable.control_button_box to R.drawable.control_button_box_pressed
+		ButtonInput.PYRAMID -> R.drawable.control_button_pyramid to R.drawable.control_button_pyramid_pressed
+		ButtonInput.SHARE -> R.drawable.control_button_share to R.drawable.control_button_share_pressed
+		ButtonInput.OPTIONS -> R.drawable.control_button_options to R.drawable.control_button_options_pressed
+		ButtonInput.PS -> R.drawable.control_button_home to R.drawable.control_button_home_pressed
+		ButtonInput.DPAD_UP, ButtonInput.DPAD_DOWN, ButtonInput.DPAD_LEFT, ButtonInput.DPAD_RIGHT, ButtonInput.TOUCHPAD -> null
+	}
+
+	/** Same strength as the pictures: their colours, with the opacity on the alpha */
+	private fun color(argb: Int): Int
+	{
+		val alpha = ((argb ushr 24) * opacity).roundToInt().coerceIn(0, 255)
+		return argb and 0x00ffffff or (alpha shl 24)
+	}
+
+	private val idleFill = color(ContextCompat.getColor(context, R.color.control_primary))
+	private val pressedFill = color(ContextCompat.getColor(context, R.color.control_pressed))
+	private val idleText = color(IDLE_TEXT)
+	private val pressedText = color(PRESSED_TEXT)
+
+	private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+		textAlign = Paint.Align.CENTER
+		typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+	}
+	private var shownLabel = ""
+	private var baseline = 0f
+
+	override fun placeDrawables()
+	{
+		if(idle != null && pressed != null)
+		{
+			// The pictures are square
+			val size = min(width, height)
+			val left = (width - size) / 2
+			val top = (height - size) / 2
+			idle.setBounds(left, top, left + size, top + size)
+			pressed.setBounds(left, top, left + size, top + size)
+			return
+		}
+		val available = (width - min(width, height) * 0.24f).coerceAtLeast(1f)
+		// One arrow is a much smaller character than letters
+		val largest = min(width, height) * (if(label.length == 1) 0.6f else 0.4f)
+		textPaint.textSize = largest
+		val measured = textPaint.measureText(label)
+		// Smaller until it fits (a little more, as widths don't scale exactly), but not too small to read
+		if(measured > available)
+			textPaint.textSize = largest * (available / measured * 0.97f).coerceAtLeast(0.4f)
+		shownLabel = TextUtils.ellipsize(label, textPaint, available, TextUtils.TruncateAt.END).toString()
+		val metrics = textPaint.fontMetrics
+		baseline = height * 0.5f - (metrics.ascent + metrics.descent) * 0.5f
+	}
+
+	/** Drawn pressed; the repeats of a turbo button aren't shown */
+	private var drawn = false
+
+	override fun behaviourChanged()
+	{
+		if(custom.pressed != drawn)
+			invalidate()
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		super.onDraw(canvas)
+		drawn = custom.pressed
+		if(idle != null && pressed != null)
+		{
+			(if(drawn) pressed else idle).draw(canvas)
+			return
+		}
+		val w = width.toFloat()
+		val h = height.toFloat()
+		val radius = min(w, h) * 0.5f
+		fillPaint.color = if(drawn) pressedFill else idleFill
+		canvas.drawRoundRect(0f, 0f, w, h, radius, radius, fillPaint)
+		textPaint.color = if(drawn) pressedText else idleText
+		canvas.drawText(shownLabel, w * 0.5f, baseline, textPaint)
+	}
+
+	companion object
+	{
+		private const val IDLE_TEXT = 0x99ffffff.toInt()
+		private const val PRESSED_TEXT = 0xcc000000.toInt()
 	}
 }
