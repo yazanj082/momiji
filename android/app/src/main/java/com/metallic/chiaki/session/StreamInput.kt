@@ -111,9 +111,25 @@ class StreamInput(val context: Context, val preferences: Preferences)
 		)
 	}
 
+	/** The phone or controller is as good as lying still for the console, while its input isn't meant for the game */
+	@Volatile
+	var motionPaused = false
+		set(value)
+		{
+			field = value
+			if(!value)
+				return
+			sensorControllerState.gyroX = 0f
+			sensorControllerState.gyroY = 0f
+			sensorControllerState.gyroZ = 0f
+			controllerStateUpdated()
+		}
+
 	private val sensorEventListener = object: SensorEventListener {
 		override fun onSensorChanged(event: SensorEvent)
 		{
+			if(motionPaused)
+				return
 			when(event.sensor.type)
 			{
 				Sensor.TYPE_ACCELEROMETER -> {
@@ -157,11 +173,14 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			when(event.sensor.type)
 			{
 				Sensor.TYPE_ACCELEROMETER ->
-					for(i in 0 until 3)
-						controllerAccel[i] = event.values[i] / SensorManager.GRAVITY_EARTH
+					if(!motionPaused)
+						for(i in 0 until 3)
+							controllerAccel[i] = event.values[i] / SensorManager.GRAVITY_EARTH
 				// The gyroscope drives the updates, with the latest acceleration
 				Sensor.TYPE_GYROSCOPE -> synchronized(sendLock) {
-					controllerMotionCallback?.invoke(event.values[0], event.values[1], event.values[2],
+					// Goes on while paused, as the turn is worked out from the time between these
+					val speed = if(motionPaused) 0f else 1f
+					controllerMotionCallback?.invoke(event.values[0] * speed, event.values[1] * speed, event.values[2] * speed,
 						controllerAccel[0], controllerAccel[1], controllerAccel[2], (event.timestamp / 1000).toInt())
 					sendControllerState()
 				}

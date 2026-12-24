@@ -60,9 +60,10 @@ class ControlsRepository private constructor(context: Context)
 		}
 		catch(e: LayoutCodec.FormatException)
 		{
-			// Kept, as it may be from a newer version
+			// Kept, as it may be from a newer version. AtomicFile has uses of its own for .bak and .new.
 			Log.e(TAG, "Unusable controls layouts, using the default", e)
-			file.renameTo(File(file.path + ".bak"))
+			if(!file.renameTo(File(file.parentFile, "layouts-unreadable.json")))
+				Log.e(TAG, "The unusable layouts couldn't be kept")
 			LayoutStore()
 		}
 	}

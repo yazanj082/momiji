@@ -46,6 +46,83 @@ class LayoutEditorTest
 	}
 
 	@Test
+	fun undoWaitsForTheEndOfADrag()
+	{
+		val e = editor()
+		e.setLayoutScale(1.1f)
+		e.begin()
+		e.moveTo("l1", 300f, 400f, phone, snap = false)
+		val dragged = e.layout
+		assertFalse(e.canUndo)
+		e.undo()
+		assertEquals(dragged, e.layout)
+		for(i in 1..20)
+			e.moveTo("l1", 300f + i * 10, 400f, phone, snap = false)
+		e.end()
+		// The drag and the size, not every move
+		e.undo()
+		assertEquals(1.1f, e.layout.scale, 0f)
+		assertTrue(e.canUndo)
+		e.undo()
+		assertFalse(e.canUndo || e.isChanged)
+	}
+
+	@Test
+	fun aSliderDuringADragIsTheSameStep()
+	{
+		val e = editor()
+		e.begin()
+		e.moveTo("l1", 300f, 400f, phone, snap = false)
+		e.begin()
+		e.setLayoutOpacity(0.5f)
+		e.end()
+		for(i in 1..20)
+			e.moveTo("l1", 300f + i * 10, 400f, phone, snap = false)
+		e.end()
+		assertTrue(e.canUndo)
+		e.undo()
+		assertFalse(e.canUndo || e.isChanged)
+	}
+
+	@Test
+	fun cancelGoesBackAndLostEndsAreMadeUpFor()
+	{
+		val e = editor()
+		val before = e.layout
+		e.begin()
+		e.moveTo("l1", 300f, 400f, phone, snap = false)
+		e.cancel()
+		assertEquals(before, e.layout)
+		assertFalse(e.canUndo)
+		e.cancel()
+		e.end()
+		e.begin()
+		e.begin()
+		e.moveTo("l1", 300f, 400f, phone, snap = false)
+		e.endAll()
+		e.endAll()
+		assertTrue(e.canUndo)
+		e.undo()
+		assertEquals(before, e.layout)
+	}
+
+	@Test
+	fun resizingNeverMakesASizeThatSavingWouldChange()
+	{
+		// In a window so small that controls are shown smaller than their own smallest size
+		val tiny = Viewport(60, 40, 1f)
+		for(id in DefaultLayout.layout.elements.map { it.id })
+			for(corner in Corner.values())
+				for(x in listOf(-50f, 5f, 30f, 59f, 200f))
+				{
+					val e = editor()
+					e.moveTo(id, 10f, 10f, tiny, snap = false)
+					e.resizeTo(id, corner, x, x / 2, tiny)
+					assertEquals("$id $corner $x", e.layout, LayoutCodec.sanitize(e.layout))
+				}
+	}
+
+	@Test
 	fun undoWithNothingToUndoChangesNothing()
 	{
 		val e = editor()

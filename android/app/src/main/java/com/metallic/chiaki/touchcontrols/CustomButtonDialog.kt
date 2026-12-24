@@ -60,6 +60,7 @@ fun showCustomButtonDialog(context: Context, config: CustomConfig?, onDone: (Cus
 	binding.modeGroup.check(modes.getValue(start.mode).id)
 	binding.modeGroup.setOnCheckedChangeListener { _, _ -> update() }
 	binding.labelEditText.setText(start.label ?: "")
+	binding.labelEditText.setSelection(binding.labelEditText.length())
 	update()
 
 	val dialog = MaterialAlertDialogBuilder(context)

@@ -96,6 +96,7 @@ class SettingsControlsFragment : Fragment(), TitleFragment
 	{
 		val binding = DialogLayoutNameBinding.inflate(layoutInflater)
 		binding.nameEditText.setText(layout.name)
+		binding.nameEditText.setSelection(binding.nameEditText.length())
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle(R.string.controls_layout_rename)
 			.setView(binding.root)

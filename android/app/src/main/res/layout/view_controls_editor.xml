@@ -13,7 +13,8 @@
     <!-- In the middle, where the default layout has nothing. Its clicks don't go through. -->
     <LinearLayout
         android:id="@+id/card"
-        android:layout_width="336dp"
+        android:splitMotionEvents="false"
+        android:layout_width="@dimen/controls_editor_card_width"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:background="@drawable/controls_editor_card"
@@ -24,6 +25,7 @@
         android:paddingBottom="6dp">
 
         <LinearLayout
+            android:splitMotionEvents="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -101,6 +103,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:splitMotionEvents="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -110,6 +113,7 @@
             android:paddingEnd="4dp">
 
             <LinearLayout
+                android:splitMotionEvents="false"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -181,6 +185,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:splitMotionEvents="false"
             android:layout_width="match_parent"
             android:layout_height="36dp"
             android:gravity="center_vertical"
@@ -217,6 +222,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:splitMotionEvents="false"
             android:layout_width="match_parent"
             android:layout_height="36dp"
             android:gravity="center_vertical"

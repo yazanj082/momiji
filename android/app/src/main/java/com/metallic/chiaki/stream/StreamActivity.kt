@@ -302,7 +302,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		binding.hintTextView.animate().cancel()
 		binding.hintTextView.isGone = true
 		binding.root.pointerIcon = null
-		if(binding.root.hasPointerCapture())
+		viewModel.input.motionPaused = true
+		if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && binding.root.hasPointerCapture())
 			binding.root.releasePointerCapture()
 		fragment.editing = true
 		binding.controlsEditorView.open(controls, controlsEditorViewModel)
@@ -317,6 +318,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			return
 		editingControls = false
 		editorBackCallback.isEnabled = false
+		viewModel.input.motionPaused = false
 		binding.controlsEditorView.close()
 		controlsFragment?.editing = false
 		updateEditingVisibility()

@@ -50,7 +50,7 @@ class ControlsEditorView @JvmOverloads constructor(
 	private val editor get() = viewModel?.editor
 	private var dialog: AlertDialog? = null
 
-	/** Saves the layout and closes the editor; not called when nothing was changed */
+	/** Saves the layout and closes the editor; not called when a saved layout wasn't changed */
 	var onSave: ((ControlLayout) -> Unit)? = null
 	/** Closes the editor without saving */
 	var onClose: (() -> Unit)? = null
@@ -61,6 +61,8 @@ class ControlsEditorView @JvmOverloads constructor(
 
 	init
 	{
+		// One thing at a time: another finger belongs to what the first one holds
+		isMotionEventSplittingEnabled = false
 		binding.editOverlay.onSelected = { select(it) }
 		binding.editOverlay.onChanged = { layoutChanged() }
 		binding.editOverlay.onDragging = { dragging ->
@@ -120,6 +122,8 @@ class ControlsEditorView @JvmOverloads constructor(
 	{
 		this.controls = controls
 		this.viewModel = viewModel
+		// The view it was dragged in may be gone
+		viewModel.editor?.endAll()
 		binding.editOverlay.editor = viewModel.editor
 		binding.card.animate().cancel()
 		binding.card.alpha = 1f
@@ -163,8 +167,16 @@ class ControlsEditorView @JvmOverloads constructor(
 	private fun save()
 	{
 		binding.editOverlay.endDrag()
+		editor?.endAll()
 		val layout = editor?.layout ?: return
-		if(ControlsRepository.get(context).hasNoRoomFor(layout))
+		val repository = ControlsRepository.get(context)
+		// Not another copy of the default one, for example
+		if(editor?.isChanged == false && repository.current.layout(layout.id) != null)
+		{
+			onClose?.invoke()
+			return
+		}
+		if(repository.hasNoRoomFor(layout))
 		{
 			show(MaterialAlertDialogBuilder(context)
 				.setMessage(R.string.controls_layouts_full)
@@ -327,6 +339,7 @@ class ControlsEditorView @JvmOverloads constructor(
 	{
 		var startX = 0f
 		var startY = 0f
+		var fingerChanged = false
 		binding.moveHandle.contentDescription = context.getString(R.string.controls_editor_move_card)
 		binding.moveHandle.setOnTouchListener { _, event ->
 			val card = binding.card
@@ -335,8 +348,18 @@ class ControlsEditorView @JvmOverloads constructor(
 				MotionEvent.ACTION_DOWN -> {
 					startX = event.rawX - card.translationX
 					startY = event.rawY - card.translationY
+					fingerChanged = false
 				}
+				// rawX and rawY are the next finger's from now on
+				MotionEvent.ACTION_POINTER_UP -> if(event.actionIndex == 0)
+					fingerChanged = true
 				MotionEvent.ACTION_MOVE -> {
+					if(fingerChanged)
+					{
+						startX = event.rawX - card.translationX
+						startY = event.rawY - card.translationY
+						fingerChanged = false
+					}
 					card.translationX = event.rawX - startX
 					card.translationY = event.rawY - startY
 					keepCardVisible()
@@ -346,6 +369,15 @@ class ControlsEditorView @JvmOverloads constructor(
 		}
 		addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> keepCardVisible() }
 		binding.card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> keepCardVisible() }
+	}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+	{
+		// Narrower in a window that has less room than the card needs
+		val cardWidth = minOf(resources.getDimensionPixelSize(R.dimen.controls_editor_card_width), MeasureSpec.getSize(widthMeasureSpec))
+		if(binding.card.layoutParams.width != cardWidth)
+			binding.card.layoutParams.width = cardWidth
+		super.onMeasure(widthMeasureSpec, heightMeasureSpec)
 	}
 
 	private fun keepCardVisible()

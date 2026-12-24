@@ -11,4 +11,5 @@
     <dimen name="console_art_height">96dp</dimen>
     <dimen name="console_image_height">44dp</dimen>
     <dimen name="console_image_offset">22dp</dimen>
+    <dimen name="controls_editor_card_width">336dp</dimen>
 </resources>

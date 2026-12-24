@@ -36,19 +36,24 @@ class LayoutEditor(initial: ControlLayout)
 	private val undoSteps = ArrayDeque<ControlLayout>()
 	private val redoSteps = ArrayDeque<ControlLayout>()
 	private var base: ControlLayout? = null
+	/** How many drags and sliders are held; together they are one step */
+	private var held = 0
 
-	val canUndo get() = undoSteps.isNotEmpty()
-	val canRedo get() = redoSteps.isNotEmpty()
+	// Not in the middle of a drag, which would go on from another layout
+	val canUndo get() = held == 0 && undoSteps.isNotEmpty()
+	val canRedo get() = held == 0 && redoSteps.isNotEmpty()
 	val isChanged get() = layout != original
 
 	fun begin()
 	{
-		if(base == null)
+		if(held++ == 0)
 			base = layout
 	}
 
 	fun end()
 	{
+		if(held == 0 || --held > 0)
+			return
 		val before = base ?: return
 		base = null
 		if(before == layout)
@@ -59,34 +64,42 @@ class LayoutEditor(initial: ControlLayout)
 		redoSteps.clear()
 	}
 
-	/** Back to how it was at [begin] */
+	/** Back to how it was at [begin], unless something else is held too, whose changes stay */
 	fun cancel()
 	{
-		base?.let { layout = it }
-		base = null
+		if(held == 1)
+			base?.let { layout = it }
+		end()
+	}
+
+	/** Ends whatever is still held, for when its end can't arrive any more */
+	fun endAll()
+	{
+		held = min(held, 1)
+		end()
 	}
 
 	private inline fun change(make: () -> ControlLayout)
 	{
-		val single = base == null
 		begin()
 		layout = make()
-		if(single)
-			end()
+		end()
 	}
 
 	fun undo()
 	{
-		cancel()
-		val before = undoSteps.removeLastOrNull() ?: return
+		if(!canUndo)
+			return
+		val before = undoSteps.removeLast()
 		redoSteps.addLast(layout)
 		layout = before
 	}
 
 	fun redo()
 	{
-		cancel()
-		val after = redoSteps.removeLastOrNull() ?: return
+		if(!canRedo)
+			return
+		val after = redoSteps.removeLast()
 		undoSteps.addLast(layout)
 		layout = after
 	}
@@ -278,6 +291,7 @@ class LayoutEditor(initial: ControlLayout)
 		val fixedX = if(corner.right) r.left else r.right
 		val fixedY = if(corner.bottom) r.top else r.bottom
 		// Not past the edge of the screen
+		val smallest = range.start * pxPerDp - 0.5f
 		val roomX = if(corner.right) viewport.width - fixedX else fixedX
 		val roomY = if(corner.bottom) viewport.height - fixedY else fixedY
 		var w = if(corner.right) x - fixedX else fixedX - x
@@ -288,12 +302,17 @@ class LayoutEditor(initial: ControlLayout)
 			w = max(w, h / ratio)
 				.coerceIn(range.start * pxPerDp, range.endInclusive * pxPerDp)
 			w = min(w, min(roomX, roomY / ratio))
+			// No room for the smallest size there
+			if(w < smallest)
+				return
 			h = w * ratio
 		}
 		else
 		{
 			w = min(w.coerceIn(range.start * pxPerDp, range.endInclusive * pxPerDp), roomX)
 			h = min(h.coerceIn(range.start * pxPerDp, range.endInclusive * pxPerDp), roomY)
+			if(w < smallest || h < smallest)
+				return
 			// A round button is easier to get than by eye; and not taller than wide, its text wouldn't fit
 			if(e.type == ElementType.CUSTOM && (h > w || abs(w - h) < SNAP_DP * viewport.density))
 			{

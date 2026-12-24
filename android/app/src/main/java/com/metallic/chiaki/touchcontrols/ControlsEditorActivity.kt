@@ -93,6 +93,9 @@ class ControlsEditorActivity : AppCompatActivity()
 
 		/** Edits this layout, or a new one */
 		fun intent(context: Context, layoutId: String?) =
-			Intent(context, ControlsEditorActivity::class.java).putExtra(EXTRA_LAYOUT_ID, layoutId)
+			Intent(context, ControlsEditorActivity::class.java)
+				.putExtra(EXTRA_LAYOUT_ID, layoutId)
+				// Once, also for two quick taps
+				.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 	}
 }
