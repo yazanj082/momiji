@@ -12,4 +12,10 @@
         android:inputType="numberPassword"
         android:singleLine="false" />
 
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/rememberPinCheckBox"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/login_pin_remember" />
+
 </LinearLayout>

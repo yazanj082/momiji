@@ -22,6 +22,7 @@ import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.util.Rational
 import android.view.*
+import android.widget.CheckBox
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.annotation.RequiresApi
@@ -1143,12 +1144,25 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 			is StreamStateLoginPinRequest ->
 			{
-				if(dialogContents != PinRequestDialog)
+				val registKey = viewModel.session.connectInfo.registKey
+				val savedPin = viewModel.preferences.loginPin(registKey)
+				if(state.pinIncorrect && savedPin != null)
+					viewModel.preferences.setLoginPin(registKey, null)
+				if(!state.pinIncorrect && savedPin != null)
+				{
+					if(viewModel.savedLoginPinSent !== state)
+					{
+						viewModel.savedLoginPinSent = state
+						viewModel.session.setLoginPin(savedPin)
+					}
+				}
+				else if(dialogContents != PinRequestDialog)
 				{
 					dialog?.dismiss()
 
 					val view = layoutInflater.inflate(R.layout.dialog_login_pin, null)
 					val pinEditText = view.findViewById<EditText>(R.id.pinEditText)
+					val rememberCheckBox = view.findViewById<CheckBox>(R.id.rememberPinCheckBox)
 
 					val dialog = MaterialAlertDialogBuilder(this)
 						.setMessage(
@@ -1159,7 +1173,9 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 						.setView(view)
 						.setPositiveButton(R.string.action_login_pin_connect) { _, _ ->
 							dialog = null
-							viewModel.session.setLoginPin(pinEditText.text.toString())
+							val pin = pinEditText.text.toString()
+							viewModel.preferences.setLoginPin(registKey, if(rememberCheckBox.isChecked) pin else null)
+							viewModel.session.setLoginPin(pin)
 						}
 						.setOnCancelListener {
 							dialog = null

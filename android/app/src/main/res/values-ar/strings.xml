@@ -46,6 +46,7 @@
     </string-array>
     <string name="stream_menu_hint">اضغط L1 وR1 وOptions وCreate معًا لفتح القائمة</string>
     <string name="action_login_pin_connect">اتصال</string>
+    <string name="login_pin_remember">تذكّر رمز PIN على هذا الجهاز</string>
     <string name="action_settings">الإعدادات</string>
     <string name="action_discover">البحث عن أجهزة الألعاب تلقائيًا</string>
     <string name="action_discover_short">البحث في شبكتي</string>
