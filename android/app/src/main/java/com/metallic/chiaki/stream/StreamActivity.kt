@@ -890,6 +890,9 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	 */
 	private fun updatePointerCapture()
 	{
+		// Android 8 and newer
+		if(Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+			return
 		val root = binding.root
 		if(viewModel.input.isPointerTouchpadConnected())
 		{
