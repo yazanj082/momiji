@@ -20,6 +20,7 @@ import com.metallic.chiaki.common.PsnDisplayHost
 import com.metallic.chiaki.common.ext.inflate
 import com.metallic.chiaki.databinding.ItemDisplayHostBinding
 import com.metallic.chiaki.lib.DiscoveryHost
+import com.metallic.chiaki.shortcut.ConsoleShortcuts
 
 class DisplayHostDiffCallback(val old: List<DisplayHost>, val new: List<DisplayHost>): DiffUtil.Callback()
 {
@@ -37,8 +38,7 @@ class DisplayHostRecyclerViewAdapter(
 	val removeRegistrationCallback: (DisplayHost) -> Unit,
 	val editCallback: (DisplayHost) -> Unit,
 	val deleteCallback: (DisplayHost) -> Unit,
-	/** Null if the launcher can't add shortcuts to the home screen */
-	val addToHomeScreenCallback: ((DisplayHost) -> Unit)?,
+	val addToHomeScreenCallback: (DisplayHost) -> Unit,
 	val qualityCallback: (DisplayHost) -> Unit,
 	val renameCallback: (DisplayHost) -> Unit
 ): RecyclerView.Adapter<DisplayHostRecyclerViewAdapter.ViewHolder>()
@@ -121,7 +121,7 @@ class DisplayHostRecyclerViewAdapter(
 					menu.menu.findItem(R.id.action_rest_mode).isVisible = registered && state != DiscoveryHost.State.STANDBY
 					menu.menu.findItem(R.id.action_register_again).isVisible = registered
 					menu.menu.findItem(R.id.action_remove_registration).isVisible = registered
-					menu.menu.findItem(R.id.action_add_to_home_screen).isVisible = registered && addToHomeScreenCallback != null
+					menu.menu.findItem(R.id.action_add_to_home_screen).isVisible = registered && ConsoleShortcuts.canPin
 					menu.menu.findItem(R.id.action_stream_quality).isVisible = registered
 					menu.menu.findItem(R.id.action_rename).isVisible = registered
 					menu.menu.findItem(R.id.action_edit).isVisible = canEditDelete
@@ -133,7 +133,7 @@ class DisplayHostRecyclerViewAdapter(
 							R.id.action_rest_mode -> restModeCallback(host)
 							R.id.action_register_again -> registerAgainCallback(host)
 							R.id.action_remove_registration -> removeRegistrationCallback(host)
-							R.id.action_add_to_home_screen -> addToHomeScreenCallback?.invoke(host)
+							R.id.action_add_to_home_screen -> addToHomeScreenCallback(host)
 							R.id.action_stream_quality -> qualityCallback(host)
 							R.id.action_rename -> renameCallback(host)
 							R.id.action_edit -> editCallback(host)

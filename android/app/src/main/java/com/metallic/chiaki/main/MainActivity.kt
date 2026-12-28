@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity()
 
 		val hostsAdapter = DisplayHostRecyclerViewAdapter(this::hostTriggered, this::wakeupHost, this::putInRestMode,
 			this::registerHostAgain, this::removeRegistration, this::editHost, this::deleteHost,
-			this::addToHomeScreen.takeIf { ConsoleShortcuts.canPin(this) }, this::chooseQuality, this::renameConsole)
+			this::addToHomeScreen, this::chooseQuality, this::renameConsole)
 		val supportAdapter = SupportFooterAdapter(this::openSupportPage)
 		supportPromptAdapter = SupportPromptAdapter({ answerSupportPrompt(); openSupportPage() }, this::answerSupportPrompt)
 		binding.hostsRecyclerView.adapter = ConcatAdapter(supportPromptAdapter, hostsAdapter, supportAdapter)

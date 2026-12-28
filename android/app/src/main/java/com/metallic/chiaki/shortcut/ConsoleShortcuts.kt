@@ -15,6 +15,7 @@ import com.metallic.chiaki.common.RegisteredHost
 import com.metallic.chiaki.common.getDatabase
 import io.reactivex.schedulers.Schedulers
 import com.metallic.chiaki.main.MainActivity
+import java.util.concurrent.Executors
 
 /**
  * Ways to play a console from outside of the app: shortcuts on the app's icon and the home screen,
@@ -30,6 +31,16 @@ object ConsoleShortcuts
 	private const val KEY_LAST_PS5 = "last_played_ps5"
 	/** Launchers show four or five, and more would push the app's own actions away */
 	private const val MAX_DYNAMIC = 4
+
+	/**
+	 * Keeps the updates in order, off the main thread: Android's side of them can take seconds on a
+	 * slow or busy device, which froze the app
+	 */
+	private val executor = Executors.newSingleThreadExecutor()
+
+	/** Whether the launcher takes new shortcuts, as of the last [update] */
+	@Volatile var canPin = false
+		private set
 
 	class Console(val mac: Long, val name: String, val ps5: Boolean)
 
@@ -60,14 +71,23 @@ object ConsoleShortcuts
 	}
 
 	/**
-	 * Moves the console to the top of the shortcuts, and into the tile and the widget. The stream is
-	 * about to open, and the launcher's side of this froze the app on a slow TV box, so it's done on
-	 * a background thread.
+	 * Moves the console to the top of the shortcuts, and into the tile and the widget, in the background
 	 */
 	fun played(context: Context, console: Console)
 	{
 		val appContext = context.applicationContext
-		Schedulers.io().scheduleDirect { playedNow(appContext, console) }
+		inBackground { playedNow(appContext, console) }
+	}
+
+	private fun inBackground(work: () -> Unit) = executor.execute {
+		try
+		{
+			work()
+		}
+		catch(e: RuntimeException)
+		{
+			Log.w(TAG, "Updating the shortcuts, the tile or the widget failed", e)
+		}
 	}
 
 	private fun playedNow(context: Context, console: Console)
@@ -95,17 +115,22 @@ object ConsoleShortcuts
 				.subscribe({ update(context, it) }, { Log.w(TAG, "Reading the registered consoles failed", it) })
 	}
 
-	fun canPin(context: Context) = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
-
 	/** Asks the launcher to add the console to the home screen */
 	fun pin(context: Context, console: Console) = ShortcutManagerCompat.requestPinShortcut(context, shortcut(context, console), null)
 
 	/**
 	 * Keeps the shortcuts in line with the registered consoles: renamed ones get their new name,
-	 * and those of removed consoles stop working until they are registered again.
+	 * and those of removed consoles stop working until they are registered again. In the background.
 	 */
 	fun update(context: Context, registeredHosts: List<RegisteredHost>)
 	{
+		val appContext = context.applicationContext
+		inBackground { updateNow(appContext, registeredHosts) }
+	}
+
+	private fun updateNow(context: Context, registeredHosts: List<RegisteredHost>)
+	{
+		canPin = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
 		val consoles = registeredHosts.sortedByDescending { it.id }.distinctBy { it.serverMac }.map { console(context, it, null) }
 		val byId = consoles.associateBy { id(it.mac) }
 		val last = lastPlayed(context)
