@@ -118,6 +118,9 @@ static AMediaFormat *create_format(AndroidChiakiVideoDecoder *decoder,
   AMediaFormat_setInt32(format, "vendor.qti-ext-dec-low-latency.enable", 1);
   AMediaFormat_setInt32(format, "vendor.rtc-ext-dec-low-latency.enable", 1);
   AMediaFormat_setInt32(format, "vendor.low-latency.enable", 1);
+  // MediaTek (and Amazon's Amlogic devices) have no vendor key for it: their
+  // ACodec passes this one on to the decoder. Needed on Fire OS 7 (Android 9).
+  AMediaFormat_setInt32(format, "vdec-lowlatency", 1);
   return format;
 }
 
