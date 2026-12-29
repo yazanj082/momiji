@@ -1,0 +1,4 @@
+Faster video decoding on older devices with a MediaTek chip, such as the Fire TV Stick 4K Max.
+Fixed: the main screen could freeze for a moment on slow or busy devices.
+Fixed: a clock error on 32-bit devices that had been on for more than half an hour.
+Thanks to artlazza.
