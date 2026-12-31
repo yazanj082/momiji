@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- ControllerLinkKeepAlive, on Fire TV devices with Android 9 and older -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <!-- The row of consoles on the Android TV home screen -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
