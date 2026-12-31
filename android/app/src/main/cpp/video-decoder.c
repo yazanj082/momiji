@@ -4,6 +4,8 @@
 
 #include <jni.h>
 
+#include <android/choreographer.h>
+#include <android/looper.h>
 #include <android/native_window_jni.h>
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
@@ -19,6 +21,10 @@
 #define OUTPUT_BUFFER_TIMEOUT_MS 100
 // Between tries while the decoder only reports errors
 #define OUTPUT_ERROR_WAIT_MS 10
+// The screen takes frames up to about this long after its refresh
+#define VSYNC_LATCH_NS 500000LL
+// Longer times between refreshes in a row that mean a lower refresh rate
+#define VSYNC_LONGER_PERIODS 10
 // Decode latency is logged once per this many frames
 #define LATENCY_LOG_FRAMES 600
 // About half a second at 60 fps, for the statistics overlay
@@ -365,6 +371,91 @@ static void track_latency(AndroidChiakiVideoDecoder *decoder,
   decoder->latency_count = 0;
 }
 
+/** Follows the screen's refreshes, on a thread of its own */
+typedef struct {
+  AChoreographer *choreographer;
+  ChiakiThread thread;
+  bool stop;
+  // Written by the thread, read with __atomic_load_n. 32-bit x86 only aligns
+  // them to 4 bytes by itself.
+  _Alignas(8) int64_t vsync_ns; // a recent refresh, or 0 if there was none yet
+  _Alignas(8) int64_t period_ns;
+  int longer_periods; // in a row, only used by the thread
+} VsyncClock;
+
+static void vsync_clock_frame(long frame_time_ns, void *user) {
+  VsyncClock *clock = user;
+  if (__atomic_load_n(&clock->stop, __ATOMIC_ACQUIRE))
+    return;
+  // long only has the lower half of the time on 32-bit devices
+  int64_t now_ns = (int64_t)chiaki_time_now_monotonic_us() * 1000;
+  int64_t vsync_ns =
+      now_ns - (int32_t)((uint32_t)now_ns - (uint32_t)frame_time_ns);
+  int64_t last_ns = clock->vsync_ns;
+  int64_t period_ns = clock->period_ns;
+  int64_t diff_ns = vsync_ns - last_ns;
+  if (last_ns && diff_ns > 4000000 && diff_ns < 45000000) {
+    // A longer one is usually a missed refresh, unless it stays that way: then
+    // the screen has changed to a lower refresh rate
+    bool longer = period_ns && diff_ns >= period_ns * 5 / 4;
+    clock->longer_periods = longer ? clock->longer_periods + 1 : 0;
+    if (!period_ns || diff_ns < period_ns * 3 / 4 ||
+        clock->longer_periods >= VSYNC_LONGER_PERIODS) {
+      period_ns = diff_ns;
+      clock->longer_periods = 0;
+    } else if (!longer) {
+      period_ns += (diff_ns - period_ns) / 16;
+    }
+  }
+  __atomic_store_n(&clock->period_ns, period_ns, __ATOMIC_RELAXED);
+  __atomic_store_n(&clock->vsync_ns, vsync_ns, __ATOMIC_RELEASE);
+  AChoreographer_postFrameCallback(clock->choreographer, vsync_clock_frame,
+                                   clock);
+}
+
+static void *vsync_clock_thread_func(void *user) {
+  VsyncClock *clock = user;
+  ALooper_prepare(0);
+  clock->choreographer = AChoreographer_getInstance();
+  if (clock->choreographer) {
+    AChoreographer_postFrameCallback(clock->choreographer, vsync_clock_frame,
+                                     clock);
+    while (!__atomic_load_n(&clock->stop, __ATOMIC_ACQUIRE))
+      ALooper_pollOnce(100, NULL, NULL, NULL);
+  }
+  return NULL;
+}
+
+/**
+ * When to show a frame that is ready now. Frames come in bursts from the
+ * network, so each gets a refresh of its own, and one may wait behind another.
+ * More than that would only add delay: then it takes the refresh of the frame
+ * before it, which Android drops when both are due.
+ * @param last_vsync_ns the refresh of the frame before, updated
+ */
+static int64_t pick_present_time(VsyncClock *clock, int64_t *last_vsync_ns) {
+  int64_t now_ns = (int64_t)chiaki_time_now_monotonic_us() * 1000;
+  int64_t vsync_ns = __atomic_load_n(&clock->vsync_ns, __ATOMIC_ACQUIRE);
+  int64_t period_ns = __atomic_load_n(&clock->period_ns, __ATOMIC_RELAXED);
+  if (!vsync_ns || !period_ns)
+    return now_ns;
+  int64_t since_ns = now_ns - VSYNC_LATCH_NS - vsync_ns;
+  int64_t next_ns =
+      vsync_ns + (since_ns < 0 ? 0 : since_ns / period_ns + 1) * period_ns;
+  int64_t target_ns = next_ns;
+  // The two are whole refreshes apart, give or take the clock's inaccuracy
+  int64_t ahead = *last_vsync_ns
+                      ? (*last_vsync_ns - next_ns + period_ns / 2 +
+                         16 * period_ns) / period_ns - 16
+                      : -1;
+  if (ahead >= 0 && ahead <= 2) // behind the frame before, or instead of it
+    target_ns = next_ns + period_ns;
+  *last_vsync_ns = target_ns;
+  // Android shows a frame at the first refresh whose successor is not before
+  // the frame's time. The middle between them is the safest from rounding.
+  return target_ns + period_ns / 2;
+}
+
 static void *android_chiaki_video_decoder_output_thread_func(void *user) {
   AndroidChiakiVideoDecoder *decoder = user;
 
@@ -372,16 +463,26 @@ static void *android_chiaki_video_decoder_output_thread_func(void *user) {
   if (chiaki_thread_set_current_nice(-8) != CHIAKI_ERR_SUCCESS)
     CHIAKI_LOGW(decoder->log, "Video decoder failed to raise its output thread's priority");
 
+  VsyncClock vsync_clock = {0};
+  int64_t last_vsync_ns = 0;
+  bool vsync_clock_running =
+      chiaki_thread_create(&vsync_clock.thread, vsync_clock_thread_func,
+                           &vsync_clock) == CHIAKI_ERR_SUCCESS;
   while (!__atomic_load_n(&decoder->shutdown_output, __ATOMIC_ACQUIRE)) {
     AMediaCodecBufferInfo info;
     ssize_t status = AMediaCodec_dequeueOutputBuffer(
         decoder->codec, &info, OUTPUT_BUFFER_TIMEOUT_MS * 1000);
     if (status >= 0) {
-      AMediaCodec_releaseOutputBuffer(decoder->codec, (size_t)status,
-                                      info.size != 0);
       if (info.size != 0) {
+        // The stream's own timestamps are far in the past, which makes Android
+        // show every frame, and a backlog never go away
+        AMediaCodec_releaseOutputBufferAtTime(
+            decoder->codec, (size_t)status,
+            pick_present_time(&vsync_clock, &last_vsync_ns));
         __atomic_add_fetch(&decoder->frames_rendered, 1, __ATOMIC_RELAXED);
         track_latency(decoder, (uint64_t)info.presentationTimeUs);
+      } else {
+        AMediaCodec_releaseOutputBuffer(decoder->codec, (size_t)status, false);
       }
       if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) {
         CHIAKI_LOGI(decoder->log, "AMediaCodec reported EOS");
@@ -393,6 +494,11 @@ static void *android_chiaki_video_decoder_output_thread_func(void *user) {
       // A failed decoder reports this right away, every time
       usleep(OUTPUT_ERROR_WAIT_MS * 1000);
     }
+  }
+
+  if (vsync_clock_running) {
+    __atomic_store_n(&vsync_clock.stop, true, __ATOMIC_RELEASE);
+    chiaki_thread_join(&vsync_clock.thread, NULL);
   }
 
   CHIAKI_LOGI(decoder->log, "Video Decoder Output Thread exiting");
