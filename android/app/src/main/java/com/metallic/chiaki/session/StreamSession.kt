@@ -75,6 +75,7 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 	private var psnConnecting = false
 	private val dualSenseFeedback = if(connectInfo.enableDualSense) DualSenseFeedback() else null
 	private val controllerLights = if(connectInfo.enableDualSense && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ControllerLights() else null
+	private val controllerLink = ControllerLinkKeepAlive(input.context)
 	private var consoleRumble = RumbleEvent(0U, 0U)
 	private var hapticsRumble = HapticsEvent(0, 0)
 	private var hapticIntensity = DualSenseIntensity.STRONG
@@ -156,6 +157,7 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 		_state.value = StreamStateIdle
 		dualSenseFeedback?.reset()
 		controllerLights?.close()
+		controllerLink.stop()
 		mainHandler.removeCallbacks(hapticsTimeout)
 		consoleRumble = RumbleEvent(0U, 0U)
 		hapticsRumble = HapticsEvent(0, 0)
@@ -246,6 +248,7 @@ class StreamSession(val connectInfo: ConnectInfo, val logManager: LogManager, va
 		if(surface != null)
 			session.setSurface(surface)
 		this.session = session
+		controllerLink.start()
 	}
 
 	private fun isCurrentPsnAttempt(attempt: Int) = synchronized(psnLock) { attempt == psnAttempt }
