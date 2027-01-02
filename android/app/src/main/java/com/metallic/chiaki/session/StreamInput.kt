@@ -2,6 +2,7 @@ package com.metallic.chiaki.session
 
 import android.content.Context
 import android.hardware.*
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -29,9 +30,7 @@ class StreamInput(val context: Context, val preferences: Preferences)
 	{
 		val controllerState = sensorControllerState or keyControllerState or motionControllerState or touchpadControllerState
 
-		val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-		@Suppress("DEPRECATION")
-		when(windowManager.defaultDisplay.rotation)
+		when(displayRotation)
 		{
 			Surface.ROTATION_90 -> {
 				controllerState.accelX *= -1.0f
@@ -52,6 +51,31 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			controllerState.r2State = motionControllerState.r2State
 
 		return controllerState or touchControllerState
+	}
+
+	/**
+	 * The screen's rotation, for the phone's motion. It's remembered because the sensors report hundreds
+	 * of times per second, and asking Android each time froze the app on Android 9, which doesn't cache it.
+	 */
+	@Volatile
+	private var displayRotation = Surface.ROTATION_0
+
+	private val displayListener = object: DisplayManager.DisplayListener {
+		override fun onDisplayChanged(displayId: Int)
+		{
+			if(displayId == Display.DEFAULT_DISPLAY)
+				updateDisplayRotation()
+		}
+
+		override fun onDisplayAdded(displayId: Int) {}
+		override fun onDisplayRemoved(displayId: Int) {}
+	}
+
+	private fun updateDisplayRotation()
+	{
+		val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+		@Suppress("DEPRECATION")
+		displayRotation = windowManager.defaultDisplay.rotation
 	}
 
 	private val sensorControllerState = ControllerState() // from Motion Sensors
@@ -292,10 +316,21 @@ class StreamInput(val context: Context, val preferences: Preferences)
 
 	private val motionLifecycleObserver = object: LifecycleObserver {
 		@OnLifecycleEvent(Lifecycle.Event.ON_RESUME)
-		fun onResume() = startMotionSoon()
+		fun onResume()
+		{
+			val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+			displayManager.registerDisplayListener(displayListener, motionHandler)
+			updateDisplayRotation()
+			startMotionSoon()
+		}
 
 		@OnLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-		fun onPause() = stopMotion()
+		fun onPause()
+		{
+			val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+			displayManager.unregisterDisplayListener(displayListener)
+			stopMotion()
+		}
 	}
 
 	fun observe(lifecycleOwner: LifecycleOwner)
