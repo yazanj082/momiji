@@ -18,6 +18,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <!-- The Bluetooth permissions would make it required, and hide the app from devices without it -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <!-- Browsers that can show Sony's sign-in as part of the app -->
     <queries>
         <intent>
