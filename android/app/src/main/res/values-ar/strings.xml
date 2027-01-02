@@ -305,7 +305,7 @@
     <string name="preferences_home_screen_summary">عرض Momiji كشاشة رئيسية، ليبدأ جهاز التلفزيون به مباشرةً</string>
     <string name="action_android_settings">إعدادات Android</string>
     <string name="preferences_dualsense_enabled_title">ميزات DualSense (PS5)</string>
-    <string name="preferences_dualsense_enabled_summary">المشغّلات التكيّفية وشريط الإضاءة والاهتزاز اللمسي، الذي يعمل كاهتزاز. تحتاج المشغّلات التكيّفية إلى وحدة DualSense وإلى الوصول إلى جهاز HID الخاص بها</string>
+    <string name="preferences_dualsense_enabled_summary">المشغّلات التكيّفية وشريط الإضاءة والاهتزاز اللمسي، الذي يعمل كاهتزاز. لا تعمل المشغّلات التكيّفية على معظم الهواتف، لأن Android لا يتيح للتطبيقات التحكم بها</string>
     <string name="preferences_controller_headphones_title">سماعات الرأس على وحدة التحكم</string>
     <string name="preferences_controller_headphones_summary">تشغيل الصوت في سماعات الرأس الموصولة بوحدة DualSense أو DualShock 4 متصلة عبر USB، وإلا فعلى التلفزيون أو مكبّر صوت الهاتف</string>
     <string name="preferences_touchscreen_touchpad_title">شاشة اللمس كلوحة لمس</string>

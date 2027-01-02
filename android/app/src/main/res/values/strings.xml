@@ -318,7 +318,7 @@
     <string name="preferences_home_screen_summary">Offer Momiji as the home screen, so a TV box starts right into it</string>
     <string name="action_android_settings">Android Settings</string>
     <string name="preferences_dualsense_enabled_title">DualSense Features (PS5)</string>
-    <string name="preferences_dualsense_enabled_summary">Adaptive triggers, lightbar and haptics, which are played as vibration. Adaptive triggers need a DualSense and access to its HID device</string>
+    <string name="preferences_dualsense_enabled_summary">Adaptive triggers, lightbar and haptics, which are played as vibration. Adaptive triggers don\'t work on most phones, because Android doesn\'t let apps control them</string>
     <string name="preferences_controller_headphones_title">Headphones on the Controller</string>
     <string name="preferences_controller_headphones_summary">Play the sound on headphones plugged into a DualSense or DualShock 4 connected by USB. Otherwise it plays on the TV, or the phone\'s speaker</string>
     <string name="preferences_touchscreen_touchpad_title">Touchscreen as touchpad</string>
