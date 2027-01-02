@@ -39,15 +39,10 @@ typedef struct stun_server_t {
 StunServer STUN_SERVERS[] = {
     {"stun.moonlight-stream.org", 3478},
     {"stun.l.google.com", 19302},
-    {"stun.l.google.com", 19305},
     {"stun1.l.google.com", 19302},
-    {"stun1.l.google.com", 19305},
     {"stun2.l.google.com", 19302},
-    {"stun2.l.google.com", 19305},
     {"stun3.l.google.com", 19302},
-    {"stun3.l.google.com", 19305},
-    {"stun4.l.google.com", 19302},
-    {"stun4.l.google.com", 19305}
+    {"stun4.l.google.com", 19302}
 };
 
 static bool stun_get_external_address_from_server(ChiakiLog *log, StunServer *server, char *address, uint16_t *port, chiaki_socket_t *sock, bool ipv4);
