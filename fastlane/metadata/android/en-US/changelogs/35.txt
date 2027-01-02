@@ -1,0 +1,5 @@
+Much faster controller response over Bluetooth on Fire TV devices with Android 9 or older.
+More adaptive trigger effects on devices that support them, like the car throttle in GTA VI.
+Fixed: freezes while streaming on Android 9, caused by the motion sensors.
+Playing away from home: less waiting when a server doesn't answer.
+Thanks to artlazza and Jason Draper.
